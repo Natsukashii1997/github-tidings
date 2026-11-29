@@ -1,4 +1,4 @@
-# GitHub 快速中心协作约定
+# GitHub Tidings 快速中心协作约定
 
 先读 README.md、CURRENT.md、docs/product/PRD-v2.md（现行需求事实源，2026-11-08 冻结）、docs/product/产品说明.md（现状基线），再读与任务相关的研究说明。所有者定过的内容登记在 docs/DECIDED.md，要改先问；没登记不等于没定。requirements-regrill.md、confirmed-scope.md 和 docs/history/ 只作历史记录。
 

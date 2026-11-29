@@ -23,7 +23,7 @@ async function api(path) {
     requests++;
     try {
       const res = await fetch('https://api.github.com' + path, {
-        headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'github-center-b0-02' },
+        headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'github-tidings-b0-02' },
         signal: AbortSignal.timeout(60_000),
       });
       const text = await res.text();

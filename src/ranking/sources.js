@@ -83,7 +83,7 @@ const count = (s) => (s ? Number(s.replace(/,/g, '')) : null);
 // periodStars 是页面上写的“这段时间新增 Star”（GitHub 自己的数字），total 是页面上的总 Star。
 export async function trending({ fetch, sleep, since }) {
   const url = `https://github.com/trending?since=${since}`;
-  const res = await fetchRetry({ fetch, sleep, url, init: { headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 github-center' } }, label: `官方热门${TRENDING_PAGES[since].name}` });
+  const res = await fetchRetry({ fetch, sleep, url, init: { headers: { accept: 'text/html', 'user-agent': 'Mozilla/5.0 github-tidings' } }, label: `官方热门${TRENDING_PAGES[since].name}` });
   const body = await res.text();
   const items = [...body.matchAll(/<article class="Box-row">([\s\S]*?)<\/article>/g)].map(([, a]) => ({
     id: Number(a.match(/repository_id&quot;:(\d+)/)?.[1]) || null,

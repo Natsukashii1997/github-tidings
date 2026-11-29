@@ -40,7 +40,7 @@ export function jsonGetter({ fetch = globalThis.fetch, sleep = realSleep, gapMs 
       stats.requests++;
       let res;
       try {
-        res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'github-center' }, signal: AbortSignal.timeout(timeoutMs) });
+        res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'github-tidings' }, signal: AbortSignal.timeout(timeoutMs) });
       } catch (e) {
         if (attempt < 3) { await sleep(attempt * 2000); continue; }
         throw new Error(`${url} 请求失败：${e.message}`);

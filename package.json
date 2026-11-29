@@ -1,5 +1,5 @@
 {
-  "name": "github-center",
+  "name": "github-tidings",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },

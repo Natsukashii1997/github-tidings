@@ -26,7 +26,7 @@ export function githubClient({ fetch, token, sleep = realSleep, now = Date.now, 
       try {
         res = await fetch(url, {
           method: body ? 'POST' : 'GET',
-          headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'github-center', ...(body ? { 'content-type': 'application/json' } : {}) },
+          headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'github-tidings', ...(body ? { 'content-type': 'application/json' } : {}) },
           body,
           signal: AbortSignal.timeout(timeoutMs),
         });

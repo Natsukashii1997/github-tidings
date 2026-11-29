@@ -78,7 +78,7 @@ export async function updateSkills({ dataDir, fetch = globalThis.fetch, now = ()
   let requests = 0;
   const get = async () => {
     requests++;
-    const res = await fetch(URL, { headers: { 'user-agent': 'github-center (personal)' }, signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(URL, { headers: { 'user-agent': 'github-tidings (personal)' }, signal: AbortSignal.timeout(timeoutMs) });
     return { res, body: res.ok ? await res.text() : null };
   };
   try {
