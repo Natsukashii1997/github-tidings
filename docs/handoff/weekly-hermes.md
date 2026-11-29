@@ -9,11 +9,11 @@
 - **周报时间不能早于每日更新时间**（#83）：设置文件是从服务器原样拉回来的，可能还是旧的 11:30。发送方和 `readSettings` 用同一条规则算：`daily.at` 早于 17:00 或不合规按 18:00；`weekly.at` 早于每日更新时间的，按每日更新后 1.5 小时（最晚 23:45）。
 - 发送方每 15 分钟看一次：`on` 为假就不发、不出声；到了 `day` 那天且已过 `at`，当天还没发过就发。整天错过（电脑关机）不隔天补发。
 - 设置页存了就生效，不用改猛鬼兽的定时任务。
-- 本仓库的每日定时任务（`scripts/schedule.sh` 装的 launchd 任务 `cn.github-center.update`）在设置页设的时间（默认北京时间 18:00，最早 17:00；#83 前是 10:00、最早 09:00）起跑 `npm run update`：出榜、全站 Star 前 100、历史榜（Skill 安装量）、热点榜、精选榜、补资料、归类，然后 `npm run weekly` 写出当天的周报文件。平时 15 分钟左右跑完，默认时间下 19:30 前已就绪；推送时间早于周报就绪时，发送方会等（见「先检查再发」）；日志 `data/logs/update.log`，最后一行是 `exit N`。
+- 本仓库的每日定时任务（`scripts/schedule.sh` 装的 launchd 任务 `cn.github-tidings.update`）在设置页设的时间（默认北京时间 18:00，最早 17:00；#83 前是 10:00、最早 09:00）起跑 `npm run update`：出榜、全站 Star 前 100、历史榜（Skill 安装量）、热点榜、精选榜、补资料、归类，然后 `npm run weekly` 写出当天的周报文件。平时 15 分钟左右跑完，默认时间下 19:30 前已就绪；推送时间早于周报就绪时，发送方会等（见「先检查再发」）；日志 `data/logs/update.log`，最后一行是 `exit N`。
 
 ## 文件在哪
 
-仓库路径：`/Users/nat/Documents/ChatGPT/个人/work/github-center`
+仓库路径：`/Users/nat/Documents/ChatGPT/个人/work/github-tidings`
 
 每个统计日一份，文件名就是统计日（GitHub 统计日，美国太平洋时间，`YYYY-MM-DD`）：
 
@@ -24,7 +24,7 @@
 取最新一份：
 
 ```bash
-ls -1 /Users/nat/Documents/ChatGPT/个人/work/github-center/data/weekly/*.feishu.md | sort | tail -1
+ls -1 /Users/nat/Documents/ChatGPT/个人/work/github-tidings/data/weekly/*.feishu.md | sort | tail -1
 ```
 
 文件只写一次、写好后不会再改；同一统计日重跑不会覆盖。

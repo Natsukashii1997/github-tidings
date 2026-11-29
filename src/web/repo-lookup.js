@@ -6,7 +6,7 @@ export function repoLookup({ fetch, token, timeoutMs = 10_000 }) {
     let res;
     try {
       res = await fetch(`https://api.github.com/repos/${fullName}`, {
-        headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'github-center', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'github-tidings', ...(token ? { authorization: `Bearer ${token}` } : {}) },
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {

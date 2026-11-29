@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-需求、规格与任务存放在本仓库 GitHub Issues；使用现有登录的 gh CLI。目标仓库从 origin 核验，预期为 Natsukashii1997/github-center。
+需求、规格与任务存放在本仓库 GitHub Issues；使用现有登录的 gh CLI。目标仓库从 origin 核验，预期为 Natsukashii1997/github-tidings。
 
 ## 操作约定
 
