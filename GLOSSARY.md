@@ -174,6 +174,7 @@ _Avoid_: 标签（三种标签都显示在界面上，这个不显示）
 
 **补全任务**（PRD v2.1，未实现）:
 服务器建、Mac 领取处理的最小异步任务，P0 只用于给榜单外收藏的仓库补基本资料；状态 pending、processing、completed、failed_retryable、failed_permanent。
+协议实施规格见 [ADR 0003](docs/adr/0003-repo-enrich-task-protocol.md)（草案，待评审）。
 _Avoid_: 队列（P1 的研究队列复用同一协议，但不是一回事）
 
 **安装**:
