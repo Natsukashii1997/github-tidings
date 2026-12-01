@@ -47,7 +47,7 @@
       <div class="g2-hd">${AV(c.repo, 38)}<div style="min-width:0"><h3>${esc(name)}</h3><span>${esc(owner)}${c.pinned ? ' · <i class="man">手动</i>' : c.suggested ? ` · <i class="sug" title="${esc(sugTitle(c.suggested))}">${esc(AI_NAMES[c.suggested.by] ?? c.suggested.by)} 建议</i>` : ''}</span></div></div>
       ${text}
       ${use.length ? `<div class="g2-sec"><h5>能做什么</h5><ul>${use.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
-      <div class="g2-sp"><div><span>类型</span><b>${esc(p.type ?? '—')}</b></div><div><span>总 Star</span><b>${c.total == null ? '—' : wan(c.total)}</b></div><div><span>Skill</span><b>${p.skills.length || '—'}</b></div></div>
+      <div class="g2-sp"><div><span>定义标签</span><b>${esc(p.type ?? '—')}</b></div><div><span>总 Star</span><b>${c.total == null ? '—' : wan(c.total)}</b></div><div><span>Skill</span><b>${p.skills.length || '—'}</b></div></div>
       <div class="act only-on">${vote(c)}${D.picks.canEdit ? '<button class="ic" data-swap title="换卡">⇄</button>' : ''}</div></article>`;
   }
   const copyBtn = (c) => (c ? HO.quick(P(c.repo), { disabled: noCopy(P(c.repo)), cls: 'lk' }) : '');
@@ -194,7 +194,7 @@
   const chips = () => [['', H.length], ...CATS].map(([c, n]) => `<button class="${ON === c ? 'on' : ''}" data-hcat="${esc(c)}" style="--c:${c ? cc(c) : '#1f2328'}">${c ? '<i></i>' : ''}${esc(c ? SN[c] ?? c : '全部')}<b>${n}</b></button>`).join('');
   const histTop = () => `<header class="ch"><div><span class="kk">ALL-TIME · 前 ${H.length}</span><h3>历史榜</h3></div><span class="nt"${D.hist?.note ? ` title="${esc(D.hist.note)}"` : ''}>${stale(D.hist)}按 Skill 安装量排</span></header><div class="sub chips">${chips()}</div>`;
   function histRows() {
-    if (!D.hist?.entries.length) return '<div class="none"><b>还没有历史榜数据</b>每天抓一次 skills.sh 全时段排行榜。</div>';
+    if (!D.hist?.entries.length) return '<div class="none"><b>还没有历史榜数据</b>每天抓一次 skills.sh 的全时段安装数据。</div>';
     const shown = H.filter((x) => (!ON || catOf(x) === ON) && ((x.repo && hit(x.repo)) || !q || `${x.skill} ${x.source}`.toLowerCase().includes(q)));
     if (!shown.length) return '<div class="none"><b>没有符合条件的 Skill</b></div>';
     // 每行一个来源：安装量最高的 Skill 名（同一来源有几个时注明「等 N 个」）、来源、累计安装量。在 GitHub 上的点了打开所在仓库的详情栏；网址来源的点了去 skills.sh。
@@ -268,7 +268,7 @@
   };
   function open(repo, src) {
     const v = D.views[repo] ?? {}, it = view(repo, v.run);
-    if (it.total == null) it.total = v.total ?? null;
+    BW.fillMissingTotal(it, v.total);
     host.innerHTML = drawer(it, { w: v.win, home: true });
     host.querySelector('.dw-top > span').textContent = labelOf(repo, src);
     syncStars(host);

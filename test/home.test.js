@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../src/web/server.js';
+import { ASSETS, startServer } from '../src/web/server.js';
 import { dailySeries } from '../src/web/project-card.js';
 import { saveProfile } from '../src/profiles/store.js';
 import { visit, serve, http } from './helpers/web.js';
@@ -60,11 +60,11 @@ test('首页嵌入近 1 天榜单：名次、并列、新增、总 Star、统计
   // 品牌 Github·Tidings（2026-11-03 定稿）：报徽图标 + 衬线斜体字标；浏览器标签用同一个图标。
   assert.match(body, /<a class="brand" href="\/"><svg class="logo" width="24" height="24" aria-hidden="true" viewBox="0 0 24 24">[\s\S]*?<\/svg><span class="wm">Github<span class="d">·<\/span>Tidings<\/span><\/a>/);
   assert.match(body, /<title>涨星 · Github·Tidings<\/title>\n<link rel="icon" href="data:image\/svg\+xml,%3Csvg%20xmlns/);
-  assert.match(body, /<script src="\/assets\/sharks\.js"><\/script>\n<script src="\/assets\/shell\.js"><\/script>\n<script src="\/assets\/bw\.js"><\/script>\n<script src="\/assets\/ho\.js"><\/script>\n<script src="\/assets\/home\.js"><\/script>/);
+  assert.match(body, /<script src="\/assets\/sharks\.js"><\/script>\n<script src="\/assets\/shell\.js"><\/script>\n<script src="\/assets\/value\.js"><\/script>\n<script src="\/assets\/bw\.js"><\/script>\n<script src="\/assets\/ho\.js"><\/script>\n<script src="\/assets\/home\.js"><\/script>/);
   const d1 = data.windows.d1;
   assert.deepEqual(d1.top, { tone: 'ok', text: '10 月 22 日数据 · 16:40 更新' });
   assert.deepEqual(d1.lede, { span: 'GitHub 统计日 10 月 22 日（美国太平洋时间）', candidates: 23, checks: 23 + 21 });
-  assert.deepEqual(d1.entries.slice(0, 7).map(({ repo, rank, tie, gain }) => [repo, rank, tie, gain]), [
+  assert.deepEqual(d1.entries.slice(0, 7).map(({ repo, rank, tie, gain }) => [repo, rank.value, tie, gain.value]), [
     ['php/php-src', 1, false, 5200],
     ['anthropics/knowledge-work-plugins', 2, false, 3100],
     ['DietrichGebert/ponytail', 3, false, 2400],
@@ -74,7 +74,7 @@ test('首页嵌入近 1 天榜单：名次、并列、新增、总 Star、统计
     ['GabrielTaiga/Taiga-Launcher-for-Steam', 7, false, 1200],
   ]);
   const run = d1.entries[0].run;
-  assert.equal(data.projects['php/php-src'].runs[run].total, 193409);
+  assert.deepEqual(data.projects['php/php-src'].runs[run].total, { value: 193409 });
   assert.equal(data.account.name, 'tester');
   // 这份快照生成于自检上线之前，页面如实说明；10-22 早于名次变化的起始期（#17），提示条写没有上一期。
   assert.deepEqual(d1.notes.map((n) => n.title), ['未做自检', '没有上一期']);
@@ -177,8 +177,8 @@ test('项目卡片：走势、三个窗口的新增和总 Star 取这一期榜�
   assert.equal(day.series.length, 30);
   assert.equal(day.seriesDay, '2026-10-22');
   // 这一期自己的窗口用榜上的数字，另两个窗口按同一份走势相加。
-  assert.deepEqual(day.gains, { d1: 5200, d7: 10 + 11 + 12 + 13 + 14 + 7 + 7, d30: day.series.reduce((a, b) => a + b, 0) });
-  assert.equal(day.total, 193409);
+  assert.deepEqual(Object.fromEntries(Object.entries(day.gains).map(([w, v]) => [w, v.value])), { d1: 5200, d7: 10 + 11 + 12 + 13 + 14 + 7 + 7, d30: day.series.reduce((a, b) => a + b.value, 0) });
+  assert.deepEqual(day.total, { value: 193409 });
   assert.deepEqual([p.ownerId, p.lang, p.created], [25158, 'C', '2011-06-16']);
   assert.deepEqual([p.what, p.installable, p.skills], [null, false, []]);
   // 还没生成的短字段留空，不写替代文字。
@@ -186,7 +186,7 @@ test('项目卡片：走势、三个窗口的新增和总 Star 取这一期榜�
   // 另一次运行没存原始响应：只有榜上的数字，别的窗口暂缺，不拿另一次运行的数字顶替。
   const week = p.runs['r-week'];
   assert.equal(data.windows.d7.entries[0].run, 'r-week');
-  assert.deepEqual([week.series, week.gains], [null, { d1: null, d7: 5200, d30: null }]);
+  assert.deepEqual([week.series, week.gains], [{ missing: '没有官方星数历史' }, { d1: { missing: '暂缺' }, d7: { value: 5200 }, d30: { missing: '暂缺' } }]);
 });
 
 test('嵌入的数据把 < 转义，项目文字里出现 </script> 也不会截断页面', async () => {
@@ -199,7 +199,7 @@ test('嵌入的数据把 < 转义，项目文字里出现 </script> 也不会截
   });
   const { body, data } = await home(dir);
   // 页面里的 </script> 只有真正的脚本标签：数据一段、外壳 sharks、shell，页面 bw、ho（#79）、home。
-  assert.equal((body.match(/<\/script>/g) || []).length, 6);
+  assert.equal((body.match(/<\/script>/g) || []).length, 7);
   const p = data.projects['php/php-src'];
   assert.equal(p.what, '会写 </script><b>的项目');
   assert.equal(p.installable, true);
@@ -221,11 +221,24 @@ test('页面脚本登录后才能取（登录页用的样式和组件脚本除�
     assert.equal((await site.get('assets/%2e%2e%2fserver.js')).status, 404);
     // 登录页（未登录时打开）要用的样式和脚本不登录也能取，其余页面脚本不行。
     for (const f of ['login.css', 'login.js']) assert.equal((await http(site.url + `assets/${f}`)).status, 200, f);
-    for (const f of ['shell.css', 'bw.css', 'sharks.js', 'shell.js', 'bw.js', 'home.js', 'project.js', 'favorites.js', 'nope.js']) assert.equal((await http(site.url + `assets/${f}`)).status, 303, f);
+    for (const f of ['shell.css', 'bw.css', 'sharks.js', 'shell.js', 'value.js', 'bw.js', 'home.js', 'project.js', 'favorites.js', 'nope.js']) assert.equal((await http(site.url + `assets/${f}`)).status, 303, f);
     // 删掉的日报、其他榜单页脚本不再给（#21）。
     for (const f of ['boards.js', 'daily.js']) assert.equal((await site.get(`assets/${f}`)).status, 404, f);
     // 登录页旧外壳的文件 #116 起收进 login.css、login.js，旧名字不再给。
     for (const f of ['tokens.css', 'components.css', 'pages.css', 'icons.js', 'gc.js', 'pages.js']) assert.equal((await site.get(`assets/${f}`)).status, 404, f);
+  } finally {
+    site.close();
+  }
+});
+
+test('登录后 ASSETS 表登记的每个资源都能读取且内容非空', async () => {
+  const site = await serve(dataDirWithSnapshot());
+  try {
+    for (const name of Object.keys(ASSETS)) {
+      const response = await site.get(`assets/${name}`);
+      assert.equal(response.status, 200, name);
+      assert.ok(response.body.length > 0, `${name} 内容为空`);
+    }
   } finally {
     site.close();
   }
