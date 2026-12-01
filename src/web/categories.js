@@ -13,6 +13,10 @@ import { rankHistory } from '../ranking/moves.js';
 import { base, detail, latestBoards } from './pages.js';
 import { frame } from './frame.js';
 import { knownProjects } from '../listed.js';
+import './assets/value.js';
+
+const { present, missing } = globalThis.TidingsValue;
+const numeric = (value, reason) => value == null ? missing(reason) : present(value);
 
 // 一批项目在详情栏（bw.js 的 drawer）要的内容，和收藏页同一套（pages.js 的 detail）：在涨星榜上的数字取那一期的运行，不在的总 Star 另给。
 // 返回 { projects, views, key }：key(x) 是这个项目在页面数据里的名字（资料里改过名的用现在的名字）。
@@ -27,7 +31,7 @@ function details(dataDir, ctx, list) {
     const { card, ranks, newest } = detail(dataDir, { id, name: profile?.fullName ?? x.repo, profile, onCategory: null }, ctx, opts);
     const g = shownGenerated(profile);
     projects[card.repo] = { ...card, ownerId: card.ownerId ?? x.ownerId ?? null, ghDesc: x.description ?? null, generated: Boolean(g?.line) };
-    views[card.repo] = { run: newest[0]?.snapshot.runId ?? null, win: ranks[0]?.w ?? null, total: newest.length ? null : x.total ?? null };
+    views[card.repo] = { run: newest[0]?.snapshot.runId ?? null, win: ranks[0]?.w ?? null, total: newest.length ? null : numeric(x.total, '暂缺') };
     keys.set(k, card.repo);
   }
   return { projects, views, key: (x) => keys.get(x.id ? `id:${x.id}` : `name:${x.repo.toLowerCase()}`) };

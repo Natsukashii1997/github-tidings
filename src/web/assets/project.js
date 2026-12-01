@@ -9,7 +9,7 @@
   }
   // 不在涨星榜上时没有那次运行的数字，总 Star 取它所在榜单快照里的数。
   const it = view(pg.repo, pg.run);
-  if (it.total == null) it.total = pg.total;
+  BW.fillMissingTotal(it, pg.total);
   const r = pg.ranks.find((x) => x.w === pg.win);
   const cur = r && { w: r.w, rank: r.rank, tie: r.tie, mv: move(r.mv), st: status(r) };
   host.innerHTML = drawer(it, { cur, w: r ? pg.win : null, page: pg });

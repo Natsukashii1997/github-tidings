@@ -64,7 +64,7 @@ test('只上了分类榜的项目不生成项目资料（所有者 2026-10-24 �
     const data = dataOf(page.body);
     assert.deepEqual([data.page.catOnly, data.page.hasProfile, data.page.ranks, data.page.win], [true, false, [], 'd1']);
     const card = data.projects['x/skill-only'];
-    assert.deepEqual([card.catOnly, card.desc, card.runs[data.page.run].total], [true, 'skills', 2400]);
+    assert.deepEqual([card.catOnly, card.desc, card.runs[data.page.run].total], [true, 'skills', { value: 2400 }]);
     // 收藏：分类榜上的项目也能收，收藏页里能点进站内页面，总 Star 取候选里的。
     const saved = await http(site.url + 'api/favorites', form({ action: 'add', project_id: '777' }, { cookie: site.cookie }));
     assert.equal(saved.status, 200);

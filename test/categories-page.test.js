@@ -91,7 +91,7 @@ test('分类榜页面：导航可点；精选、历史、热点三块数据和�
     assert.deepEqual([p1.line, p1.use.length, p1.type, p1.skills.length, p1.cats[0]], ['一句话一', 4, 'Skill', 1, 'Skill']);
     assert.deepEqual([p9.line, p9.what, p9.ghDesc, p9.ownerId], [null, null, 'GitHub 描述 9', 108]);
     assert.deepEqual([hot.line, hot.ghDesc, hot.ownerId], [null, 'hot thing', 9]);
-    assert.equal(d.views['h/p9'].total, 92_000);
+    assert.deepEqual(d.views['h/p9'].total, { value: 92_000 });
     assert.ok(d.projects['h/p7'] && d.views['h/p7'], '精选卡的项目也有详情栏内容');
   } finally {
     site.close();

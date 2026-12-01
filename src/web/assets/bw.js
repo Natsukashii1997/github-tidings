@@ -3,6 +3,7 @@
 // 一句话、主要用途、使用场景、说明标签、定义标签由补资料生成（#23）；还没按新版重新生成的项目没有这些，对应位置留空，不写替代文字。
 window.BW = (() => {
   const D = JSON.parse(document.getElementById('gc-data').textContent);
+  const { render: renderValue, present, missing, isMissing } = TidingsValue;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const num = (n) => n.toLocaleString('en-US');
   const wan = (n) => (n >= 1e4 ? `${(n / 1e4).toFixed(1)}万` : num(n));
@@ -12,6 +13,16 @@ window.BW = (() => {
   const shift = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
   const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
   const pad = (n) => String(n).padStart(2, '0');
+  const rankText = (input) => renderValue(input, pad);
+  const plainRankText = (input) => renderValue(input, String);
+  const numberText = (input) => renderValue(input, num);
+  const gainText = (input) => renderValue(input, (n) => `+${num(n)}`);
+  const starText = (input) => renderValue(input, (n) => `★ ${wan(n)}`);
+  const totalText = (input) => renderValue(input, wan);
+  const fillMissingTotal = (it, fallback) => {
+    if (isMissing(it.total) && fallback != null) it.total = fallback;
+    return it;
+  };
   // GitHub 语言色（linguist）
   const LANG = { TypeScript: '#3178c6', Python: '#3572A5', Java: '#b07219', JavaScript: '#f1e05a', Rust: '#dea584', C: '#555555', Shell: '#89e051', 'C#': '#178600', 'C++': '#f34b7d', HTML: '#e34c26', Go: '#00ADD8' };
   const PER = { d1: '/天', d7: '/7天', d30: '/30天' };
@@ -33,27 +44,30 @@ window.BW = (() => {
 
   // 柱图：纵轴从零起、线性；缺数据的那天留空位，不补零。tip 为真时每根柱带悬停说明。
   function bars(series, { w = 120, h = 24, gap = 1, tip = false, day } = {}) {
-    const max = Math.max(1, ...series.filter((v) => v != null));
+    const values = series.filter((v) => !isMissing(v)).map((v) => v.value);
+    const max = Math.max(1, ...values);
     const bw = (w - gap * (series.length - 1)) / series.length;
     const rects = series.map((v, i) => {
-      if (v == null) return '';
-      const hh = Math.max(1, (v / max) * h);
-      const t = tip ? `<title>${md(shift(day, i - series.length + 1))}  +${num(v)}</title>` : '';
+      if (isMissing(v)) return '';
+      const n = v.value;
+      const hh = Math.max(1, (n / max) * h);
+      const t = tip ? `<title>${md(shift(day, i - series.length + 1))}  +${numberText(v)}</title>` : '';
       return `<rect x="${(i * (bw + gap)).toFixed(2)}" y="${(h - hh).toFixed(2)}" width="${bw.toFixed(2)}" height="${hh.toFixed(2)}"${i === series.length - 1 ? ' class="last"' : ''}>${t}</rect>`;
     }).join('');
     return `<svg class="bars" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" aria-hidden="true">${rects}</svg>`;
   }
   // 行和卡上的小柱图（150×30 带小字）；没有官方星数历史就写明
-  const chart = (it) => (it.series ? `<div class="ch">${bars(it.series, { w: 150, h: 30 })}<span>30 天每日新增 · 最高 +${k(it.peak)}</span></div>` : '<div class="ch"><span class="nochart">暂无走势（没有官方星数历史）</span></div>');
+  const chart = (it) => (isMissing(it.series) ? `<div class="ch"><span class="nochart">暂无走势（${renderValue(it.series, String)}）</span></div>` : `<div class="ch">${bars(it.series, { w: 150, h: 30 })}<span>30 天每日新增 · 最高 ${renderValue(it.peak, (n) => `+${k(n)}`)}${it.series.some(isMissing) ? ` · ${renderValue(it.series.find(isMissing), String)}` : ''}</span></div>`);
 
   // 一个项目按某次运行的读数（卡片数字和走势取这一期榜单那次运行，见 src/web/project-card.js）；extra 是首页这一行的名次等
   function view(repo, runId, extra = {}) {
     const p = D.projects[repo], run = (runId && p.runs[runId]) || null;
     const [owner, name] = p.repo.split('/');
-    const known = run?.series?.filter((v) => v != null) ?? [];
+    const series = run?.series ?? missing('没有官方星数历史');
+    const known = isMissing(series) ? [] : series.filter((v) => !isMissing(v)).map((v) => v.value);
     return {
-      ...p, owner, name, series: run?.series ?? null, seriesDay: run?.seriesDay ?? null, gains: run?.gains ?? {}, total: run?.total ?? null,
-      peak: known.length ? Math.max(...known) : 0,
+      ...p, owner, name, series, seriesDay: run?.seriesDay ?? null, gains: run?.gains ?? {}, total: run?.total ?? missing('暂缺'),
+      peak: known.length ? present(Math.max(...known)) : missing('缺少官方星数历史'),
       avatar: p.ownerId ? `https://avatars.githubusercontent.com/u/${p.ownerId}?s=80&v=4` : `https://github.com/${owner}.png?size=80`,
       ...extra,
     };
@@ -62,7 +76,7 @@ window.BW = (() => {
   const item = (w, e) => view(e.repo, e.run, { e, w, rank: e.rank, tie: e.tie, gain: e.gain, st: status(e), mv: move(e.mv) });
   // 简介没有时：不在各榜单前 20 的项目不生成项目资料（catOnly），如实说明；其余（从没生成成功过，#52）只给 GitHub 上的描述（ghDesc），
   // 不写“生成中”“还没读到”这类内部状态；GitHub 上也没写描述就空着。
-  const gen = (it) => (it.catOnly ? `这个项目不在各榜单前 20 里，不生成简介和 Skill 列表。${it.desc ? `GitHub 上的描述：${it.desc}` : ''}` : it.ghDesc ? `GitHub 上的描述：${it.ghDesc}` : '');
+  const gen = (it) => (it.catOnly ? `这个项目不在各榜单前 20 里，不生成项目资料和 Skill 信息。${it.desc ? `GitHub 上的描述：${it.desc}` : ''}` : it.ghDesc ? `GitHub 上的描述：${it.ghDesc}` : '');
   // 复制按钮：没有项目资料就不能生成安装指令，按钮禁用并写明原因（行、详情栏、Skill 行共用）
   const noCopy = (it) => (it.installable ? '' : ` disabled title="${it.catOnly ? '这个项目不生成项目资料，没有安装指令' : '这个项目暂时没有安装指令'}"`);
 
@@ -92,16 +106,16 @@ window.BW = (() => {
   }
   // decKey：详情栏只读块显示哪一条收藏的理由（收藏页从 Skill 卡打开时是那个 Skill），默认整个项目。
   function drawer(it, { cur, w, home, page, decKey } = {}) {
-    const skills = it.skills.length ? `<div class="dw-sec"><h4>包含 Skill · ${it.skills.length}</h4><div class="dw-sk">${it.skills.map((s) => `<div id="skill-${esc(s.path)}"><div><code>${esc(s.name)}</code><span>${esc(s.desc)}</span></div><div class="acts"><button class="star" data-star="${esc(it.repo)}" data-skill="${esc(s.path)}" aria-label="收藏这个 Skill"></button><button class="btn sm" data-hopanel="${esc(it.repo)}" data-skill="${esc(s.path)}"${noCopy(it)}>交给 AI</button></div></div>`).join('')}</div>${page?.skillsTruncated ? '<p class="dw-note">仓库太大，Skill 列表可能不全。</p>' : ''}</div>` : '';
+    const skills = it.skills.length ? `<div class="dw-sec"><h4>包含 Skill · ${it.skills.length}</h4><div class="dw-sk">${it.skills.map((s) => `<div id="skill-${esc(s.path)}"><div><code>${esc(s.name)}</code><span>${esc(s.desc)}</span></div><div class="acts"><button class="star" data-star="${esc(it.repo)}" data-skill="${esc(s.path)}" aria-label="收藏这个 Skill"></button><button class="btn sm" data-hopanel="${esc(it.repo)}" data-skill="${esc(s.path)}"${noCopy(it)}>交给 AI</button></div></div>`).join('')}</div>${page?.skillsTruncated ? '<p class="dw-note">仓库太大，可能没显示全部 Skill。</p>' : ''}</div>` : '';
     const mt = it.maint;
     return `<div class="dw-body">
-    <div class="dw-top">${cur ? `<span>No.${pad(cur.rank)}${cur.tie ? '（并列）' : ''} · ${esc(D.windows[cur.w].label)}</span><span class="mv ${cur.mv.c}">${esc(cur.mv.t)}</span>${st(cur)}` : '<span>项目页</span>'}${page?.top ? dataDay(page.top) : ''}${home ? '<button class="x" data-close aria-label="关闭">✕</button>' : ''}</div>
+    <div class="dw-top">${cur ? `<span>No.${rankText(cur.rank)}${cur.tie ? '（并列）' : ''} · ${esc(D.windows[cur.w].label)}</span><span class="mv ${cur.mv.c}">${esc(cur.mv.t)}</span>${st(cur)}` : '<span>项目页</span>'}${page?.top ? dataDay(page.top) : ''}${home ? '<button class="x" data-close aria-label="关闭">✕</button>' : ''}</div>
     <div class="dw-id"><img class="av" src="${esc(it.avatar)}" width="44" height="44" alt=""><div><h2>${esc(it.name)}</h2><a href="https://github.com/${esc(it.repo)}" target="_blank" rel="noopener">${esc(it.repo)} ↗</a></div></div>
     <div class="dw-tags">${say(it)}${def(it)}${lang(it)}</div>
     ${it.line ? `<p class="dw-line">${esc(it.line)}</p>` : it.what == null && gen(it) ? `<p class="dw-gen">${esc(gen(it))}</p>` : ''}
     ${HO.block(decKey ?? HO.keyOf(it, ''))}
-    <div class="dw-stats">${['d1', 'd7', 'd30'].map((x) => `<div class="${x === w ? 'cur' : ''}"><b>${it.gains[x] == null ? '暂缺' : `+${num(it.gains[x])}`}</b><span>${esc(D.windows[x].label)}</span></div>`).join('')}<div><b>${it.total == null ? '暂缺' : wan(it.total)}</b><span>总 Star</span></div></div>
-    ${it.series ? `<div class="dw-chart"><div class="hd"><span>近 30 天每日新增</span><span>最高一天 +${num(it.peak)}</span></div>${bars(it.series, { w: 400, h: 76, gap: 2, tip: true, day: it.seriesDay })}<div class="ax"><span>${md(shift(it.seriesDay, -29))}</span><span>${md(shift(it.seriesDay, -15))}</span><span>${md(it.seriesDay)}</span></div></div>` : ''}
+    <div class="dw-stats">${['d1', 'd7', 'd30'].map((x) => { const gain = it.gains[x] ?? missing('暂缺'); return `<div class="${x === w ? 'cur' : ''}"><b>${renderValue(gain, (n) => `+${num(n)}`)}</b><span>${esc(D.windows[x].label)}</span></div>`; }).join('')}<div><b>${totalText(it.total)}</b><span>总 Star</span></div></div>
+    ${!isMissing(it.series) ? `<div class="dw-chart"><div class="hd"><span>近 30 天每日新增</span><span>最高一天 ${renderValue(it.peak, (n) => `+${num(n)}`)}</span></div>${bars(it.series, { w: 400, h: 76, gap: 2, tip: true, day: it.seriesDay })}${it.series.some(isMissing) ? `<span>${renderValue(it.series.find(isMissing), String)}</span>` : ''}<div class="ax"><span>${md(shift(it.seriesDay, -29))}</span><span>${md(shift(it.seriesDay, -15))}</span><span>${md(it.seriesDay)}</span></div></div>` : ''}
     ${ul('主要用途', it.use)}
     ${ul('使用场景', it.scene)}
     ${skills}
@@ -158,5 +172,5 @@ window.BW = (() => {
   // 头像读不到时藏起来，留灰底
   document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement && e.target.classList.contains('av')) e.target.removeAttribute('src'); }, true);
 
-  return { D, esc, num, wan, k, md, pad, PER, bars, chart, st, say, def, status, move, view, item, gen, noCopy, drawer, act, syncStars, toast };
+  return { D, esc, num, wan, k, md, pad, PER, bars, chart, st, say, def, status, move, view, item, gen, noCopy, drawer, act, syncStars, toast, rankText, plainRankText, numberText, gainText, starText, totalText, fillMissingTotal, isMissing };
 })();

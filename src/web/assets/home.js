@@ -3,7 +3,7 @@
 // 数据全在页面里，切换窗口只在本页重画。筛选或搜索时不单列前三，命中的都进列表，名次保持原样。类型按定义标签分，点色带一段或图例一项筛选，再点取消。
 // 搜索范围：项目名、说明标签、定义标签、一句话、主要用途、使用场景。刷新后停在同一个窗口和项目上（?w=、?sel=）。
 (() => {
-  const { D, esc, num, wan, md, pad, PER, chart, st, say, def, item, gen, noCopy, drawer, act, syncStars } = BW;
+  const { D, esc, num, wan, md, pad, PER, chart, st, say, def, item, gen, noCopy, drawer, act, syncStars, rankText, plainRankText, gainText, starText } = BW;
   const $ = (id) => document.getElementById(id);
   const q = new URLSearchParams(location.search);
   const s = { w: Object.hasOwn(D.windows, q.get('w')) ? q.get('w') : 'd1', type: '', st: '', q: '', sel: q.get('sel') };
@@ -42,7 +42,7 @@
         <div><div class="k">第一名</div><div class="v"><b data-open="${esc(top.repo)}">${esc(top.name)}</b><small>${top.st?.kind === 'crown' ? esc(top.st.text) : '本期登顶'}</small></div></div>
         <div><div class="k">新面孔</div>${hasPrev ? `<div class="v">${fresh.length} 个</div><div class="fc">${fresh.slice(0, 6).map((it) => `<span class="face" data-open="${esc(it.repo)}" title="${esc(it.repo)}">${av(it, 18)}</span>`).join('')}</div>` : '<div class="v"><small>暂无上一期</small></div>'}</div>
         <div><div class="k">飙升最多</div><div class="v">${rise ? `<b data-open="${esc(rise.repo)}">${esc(rise.name)}</b><small class="up">▲${rise.e.mv.n}</small>` : '<small>暂无名次变化</small>'}</div></div>
-        <div><div class="k">最多的类型</div><div class="v">${most ? `${esc(most[0])}<small>${most[1]} / ${items.length}</small>` : '<small>还没有定义标签</small>'}</div></div>` : ''}
+        <div><div class="k">最多的定义标签</div><div class="v">${most ? `${esc(most[0])}<small>${most[1]} / ${items.length}</small>` : '<small>还没有定义标签</small>'}</div></div>` : ''}
       </div>
       ${items.length ? `<div class="band">${mix()}<div class="lg">${Object.entries(b.types).map(([t, n]) => `<span data-type="${esc(t)}" data-ft="${esc(t)}" class="${s.type === t ? 'on' : ''}">${esc(t)} <b>${n}</b></span>`).join('')}</div></div>` : ''}`;
   }
@@ -50,14 +50,14 @@
   const mix = () => `<div class="mix">${Object.entries(b.types).map(([t, n]) => `<i data-type="${esc(t)}" data-ft="${esc(t)}" style="flex:${n}" class="${s.type === t ? 'on' : ''}" title="${esc(t)} ${n} 个，点击只看这一类"></i>`).join('')}${b.untyped ? `<i class="none" style="flex:${b.untyped}" title="${b.untyped} 个还没生成定义标签"></i>` : ''}</div>`;
   const fbar = () => `<div class="segs" role="group" aria-label="时间窗口">${Object.entries(D.windows).map(([w, W]) => `<button data-w="${w}" aria-selected="${w === s.w}">${esc(W.label)}</button>`).join('')}</div>
     <span class="sp"></span>
-    <label class="dd">类型：<select data-sel="type"><option value="">全部</option>${Object.entries(b.types).map(([t, n]) => `<option value="${esc(t)}"${s.type === t ? ' selected' : ''}>${esc(t)}（${n}）</option>`).join('')}</select></label>
+    <label class="dd">定义标签：<select data-sel="type"><option value="">全部</option>${Object.entries(b.types).map(([t, n]) => `<option value="${esc(t)}"${s.type === t ? ' selected' : ''}>${esc(t)}（${n}）</option>`).join('')}</select></label>
     <label class="dd">状态：<select data-sel="st"><option value="">全部</option>${[['crown', '蝉联第一'], ['new', '首次上榜'], ['rise', '飙升'], ['stay', '在榜多期']].map(([v, t]) => `<option value="${v}"${s.st === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
   const notes = (list) => list.map((n) => `<p${n.tone ? ` data-tone="${n.tone}"` : ''}><b>${esc(n.title)}</b>${esc(n.text)}</p>`).join('');
 
   // 前三卡：名次、名字、三种标签、一句话、描述（做什么 + 解决什么问题）；第 1 名卡另有主要用途、使用场景两栏；底部涨星、总星并排，柱图和行一样
-  const two = (it) => `<div class="two"><div><b class="g">+${num(it.gain)}<small>${PER[it.w]}</small></b><span>本期新增</span></div><div><b class="tot">${it.total == null ? '暂缺' : `★ ${wan(it.total)}`}</b><span>总 Star</span></div></div>`;
+  const two = (it) => `<div class="two"><div><b class="g">${gainText(it.gain)}<small>${PER[it.w]}</small></b><span>本期新增</span></div><div><b class="tot">${starText(it.total)}</b><span>总 Star</span></div></div>`;
   const card = (it, n1) => `<article class="card ${n1 ? 'n1 top' : ''}" data-open="${esc(it.repo)}">
-    <div class="rk">${pad(it.rank)}</div>
+    <div class="rk">${rankText(it.rank)}</div>
     <div class="id">${av(it, n1 ? 32 : 24)}<span class="nm">${esc(it.name)}</span><span class="ow">${esc(it.owner)}</span></div>
     <div class="tg">${say(it)}${def(it)}${st(it)}</div>
     ${it.line ? `<div class="ln">${esc(it.line)}</div>` : ''}
@@ -67,7 +67,7 @@
   </article>`;
   const hero = ([a, x, y]) => `${card(a, true)}<div class="r">${x ? card(x) : ''}${y ? card(y) : ''}</div>`;
   const row = (it) => `<div class="row" data-open="${esc(it.repo)}">
-    <div class="rk">${it.rank}<span class="mv ${it.mv.c}">${esc(it.mv.t)}</span>${it.tie ? '<span class="tie">并列</span>' : ''}</div>
+    <div class="rk">${plainRankText(it.rank)}<span class="mv ${it.mv.c}">${esc(it.mv.t)}</span>${it.tie ? '<span class="tie">并列</span>' : ''}</div>
     <div class="mid">
       <div class="l1">${av(it, 20)}<span class="nm">${esc(it.name)}</span><span class="ow">${esc(it.owner)}</span>${say(it)}${def(it)}</div>
       ${it.line ? `<div class="ln">${esc(it.line)}</div>` : ''}
@@ -75,7 +75,7 @@
       <div class="ft">${copyBtn(it)}${skills(it)}</div>
     </div>
     ${chart(it)}
-    <div class="num"><div class="g">+${num(it.gain)}<small>${PER[it.w]}</small></div><div class="tot">${it.total == null ? '暂缺' : `★ ${wan(it.total)}`}</div><span class="u">总 Star</span>${st(it)}</div>
+    <div class="num"><div class="g">${gainText(it.gain)}<small>${PER[it.w]}</small></div><div class="tot">${starText(it.total)}</div><span class="u">总 Star</span>${st(it)}</div>
     <button class="star" data-star="${esc(it.repo)}" aria-label="收藏"></button>
   </div>`;
 
@@ -94,7 +94,7 @@
     const rest = podium ? shown.slice(3) : shown;
     $('sec').hidden = podium && !rest.length;
     $('list').innerHTML = rest.map(row).join('') || (b.W.empty ? `<div class="empty"><b>${esc(b.W.empty.title)}</b>${esc(b.W.empty.text)}</div>` : '<div class="empty">没有符合条件的项目</div>');
-    $('count').textContent = filtered ? `筛出 ${shown.length} 个` : rest.length ? `No.${pad(rest[0].rank)} – ${pad(rest.at(-1).rank)}` : '';
+    $('count').textContent = filtered ? `筛出 ${shown.length} 个` : rest.length ? `No.${rankText(rest[0].rank)} – ${rankText(rest.at(-1).rank)}` : '';
     if (s.sel && !shown.some((it) => it.repo === s.sel)) close(); else if (s.sel) open(s.sel, false);
     syncStars();
     remember();

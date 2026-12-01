@@ -75,7 +75,7 @@
       const live = fold ? xs.filter((x) => !decided(x)) : xs, done = fold ? xs.filter(decided) : [];
       return `<section class="shelf" id="g-${i}"><h3>${esc(g)}<small>${xs.length}</small></h3><div class="shrow">${live.map(card).join('')}${pile(g, done)}</div></section>`;
     };
-    $('shelf').innerHTML = !items.length ? '<div class="empty"><b>还没有收藏</b>在涨星榜或项目详情里点 ☆，收藏项目或单个 Skill，就会收在这里。<p><a class="btn" href="/stars">去看涨星榜</a></p></div>'
+    $('shelf').innerHTML = !items.length ? '<div class="empty"><b>还没有收藏</b>在涨星榜或项目页里点 ☆，收藏项目或单个 Skill，就会收在这里。<p><a class="btn" href="/stars">去看涨星榜</a></p></div>'
       : `${filterBar()}${!shown.length ? `<div class="empty"><b>没有符合条件的收藏</b>${q ? '换个关键词试试。' : '这个状态下还没有收藏。'}</div>`
         : `<div class="fcx"><aside class="idx" aria-label="类别"><span class="ih">类别</span><a href="#" data-jump="">全部<b>${shown.length}</b></a>${groups.map(([g, xs], i) => `<a href="#g-${i}" data-jump="${i}">${esc(g)}<b>${xs.length}</b></a>`).join('')}</aside>
           <div class="shelves">${groups.map(shelf).join('')}</div></div>`}${cmpBar()}`;
@@ -114,7 +114,7 @@
   }
   function open(repo, skill, key) {
     const v = D.views[repo], it = view(repo, v.run), host = $('drawer');
-    if (it.total == null) it.total = v.total;
+    BW.fillMissingTotal(it, v.total);
     sel = repo;
     selKey = key ?? `${it.id}#${skill ?? ''}`;
     if (!byKey(selKey)) selKey = items.find((x) => x.repo === repo)?.key ?? null;
