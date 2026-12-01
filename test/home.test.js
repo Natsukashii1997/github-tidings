@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/web/server.js';
+import { windowStatus } from '../src/web/home.js';
 import { dailySeries } from '../src/web/project-card.js';
 import { saveProfile } from '../src/profiles/store.js';
 import { visit, serve, http } from './helpers/web.js';
@@ -117,6 +118,20 @@ test('近 7、30 天的榜单一起嵌进页面，写明统计的起止日期；
   assert.deepEqual(data.windows.d7.notes.map((n) => n.title), ['没有上一期']);
   assert.equal((await visit(dir, 'stars?w=d7')).status, 200);
   assert.equal((await visit(dir, 'stars?w=d3')).status, 404);
+});
+
+test('统计日结束前生成的旧快照在首页标明最后一天未数完', () => {
+  const { notes } = windowStatus({
+    statDay: '2026-10-22',
+    generatedAt: '2026-10-23T02:00:00.000Z',
+    incomplete: false,
+    check: { passed: true },
+    candidates: { failed: [] },
+  }, null);
+  const note = notes.find((n) => n.title === '最后一天未数完');
+  assert.ok(note);
+  assert.match(note.text, /GitHub 统计日（美国太平洋时间）结束前生成/);
+  assert.match(note.text, /最后一天还没数完/);
 });
 
 test('自检不通过或有候选核数失败时，标“可能不完整”并写出漏失概率', async () => {
