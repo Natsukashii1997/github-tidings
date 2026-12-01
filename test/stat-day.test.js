@@ -64,3 +64,27 @@ test('第几周第几格按日期换算，不受时区影响；近 N 天窗口�
   assert.equal(pacificDay(at('2026-11-08T07:59:59Z')), '2026-11-07');
   assert.throws(() => dayRange('2026-13-01'), /统计日格式/);
 });
+
+test('30 天窗口按出榜时刻所在周取桶：周日出榜回补 5 天无余量，周一至周六有 1 至 6 天余量', () => {
+  // O 是太平洋出榜日；最近统计日 L = O - 1。接口按请求时刻所在的 O 周返回该周和前 5 周。
+  const sunday = '2026-11-08';
+  for (let offset = 0; offset < 7; offset++) {
+    const outboundDay = new Date(Date.parse(`${sunday}T00:00:00Z`) + offset * 86400e3).toISOString().slice(0, 10);
+    const outboundBucket = bucketOf(outboundDay);
+    const availableWeeks = new Set(Array.from({ length: 6 }, (_, i) => outboundBucket.week - i * 7 * 86400));
+    const latestStatDay = windowDays(outboundDay, 2)[0];
+    const maxBackfillDays = 5 + outboundBucket.dayIndex;
+
+    for (let backfillDays = 1; backfillDays <= maxBackfillDays; backfillDays++) {
+      const endDay = windowDays(latestStatDay, backfillDays + 1)[0];
+      const window = windowDays(endDay, 30);
+      assert.ok(window.every((day) => availableWeeks.has(bucketOf(day).week)), `${outboundDay}: 回补 ${backfillDays} 天应全部落在可用周桶内`);
+    }
+
+    assert.equal(maxBackfillDays - 5, outboundBucket.dayIndex, `${outboundDay}: 第 5 天之后的余量应按出榜日星期计算`);
+    const firstUnavailableEnd = windowDays(latestStatDay, maxBackfillDays + 2)[0];
+    const firstUnavailableWindow = windowDays(firstUnavailableEnd, 30);
+    assert.ok(firstUnavailableWindow.some((day) => !availableWeeks.has(bucketOf(day).week)), `${outboundDay}: 超出余量后的窗口应越过可用周桶`);
+    assert.equal(maxBackfillDays === 5, outboundBucket.dayIndex === 0, `${outboundDay}: 仅太平洋周日出榜时 5 天无余量`);
+  }
+});
