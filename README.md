@@ -14,7 +14,7 @@
 4. [PRD v2.1](docs/product/PRD-v2.md)：现行需求事实源（2026-11-08 冻结），讲接下来要做成什么。
 5. [GLOSSARY.md](GLOSSARY.md)：术语，末尾「代码里的名字」是术语和字段名、目录名的对照。
 6. [docs/DECIDED.md](docs/DECIDED.md)：所有者定过的内容，要改先问。没登记不等于没定。
-7. 按需：[ADR 0001 涨星榜做法](docs/adr/0001-fast-star-ranking.md)、[ADR 0002 前端不用框架](docs/adr/0002-frontend-without-framework.md)、[部署](docs/deploy.md)、[白雾定稿（视觉规范）](docs/design/白雾定稿.md)、[分享页](docs/share.md)、[周报与猛鬼兽的约定](docs/handoff/weekly-hermes.md)、[踩过的坑](docs/LESSONS.md)。
+7. 按需：[ADR 0001 涨星榜做法](docs/adr/0001-fast-star-ranking.md)、[ADR 0002 前端不用框架](docs/adr/0002-frontend-without-framework.md)、[ADR 0003 补全任务协议（草案）](docs/adr/0003-repo-enrich-task-protocol.md)、[部署](docs/deploy.md)、[白雾定稿（视觉规范）](docs/design/白雾定稿.md)、[分享页](docs/share.md)、[周报与猛鬼兽的约定](docs/handoff/weekly-hermes.md)、[踩过的坑](docs/LESSONS.md)。
 
 任务在 [GitHub Issues](https://github.com/Natsukashii1997/github-tidings/issues)。
 
