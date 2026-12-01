@@ -111,7 +111,7 @@ test('榜单页删除：/boards、/new、/top、/trending 跳涨星；只在这�
   }
   // 只在官方热门榜上的项目：项目页的总 Star 取榜单快照里的数（没有涨星榜那次运行的数字）。
   const pj = dataOf((await visit(dataDir, 'p/php/php-src')).body);
-  assert.deepEqual([pj.page.run, pj.page.total, pj.projects['php/php-src'].id > 0], [null, 41378, true]);
+  assert.deepEqual([pj.page.run, pj.page.total, pj.projects['php/php-src'].id > 0], [null, { value: 41378 }, true]);
 });
 
 // #110：新项目榜、累计高星榜不再生成，旧快照也不再读；总 Star 改查全站 Star 前 100。
@@ -132,5 +132,5 @@ test('旧的新项目榜、累计高星榜快照不进补资料名单；收藏�
   mkdirSync(join(dataDir, 'profiles'), { recursive: true });
   writeFileSync(join(dataDir, 'profiles', '21737465.json'), JSON.stringify({ projectId: 21737465, fullName: 'sindresorhus/awesome' }));
   const pj = dataOf((await visit(dataDir, 'p/sindresorhus/awesome')).body);
-  assert.equal(pj.page.total, 523390);
+  assert.deepEqual(pj.page.total, { value: 523390 });
 });

@@ -111,7 +111,7 @@ test('项目页和详情栏：名次带名次变化和连续期数；最近更�
   const dir = twoDays();
   const pageOf = async () => dataOf((await visit(dir, 'p/php/php-src')).body);
   let d = await pageOf();
-  assert.deepEqual(d.page.ranks.map(({ w, rank, mv, streak }) => [w, rank, mv, streak]), [['d1', 1, { kind: 'flat' }, { kind: 'first', n: 2 }]]);
+  assert.deepEqual(d.page.ranks.map(({ w, rank, mv, streak }) => [w, rank.value, mv, streak]), [['d1', 1, { kind: 'flat' }, { kind: 'first', n: 2 }]]);
   assert.deepEqual(d.projects['php/php-src'].maint, { pushed: null, release: { state: 'unknown' } });
   // 项目页也写数据日期（需求第 23 条），和首页近 1 天报头同口径。
   assert.equal(d.page.top.text, '10 月 23 日数据 · 10:00 更新');

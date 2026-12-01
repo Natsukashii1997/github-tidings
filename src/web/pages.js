@@ -10,6 +10,10 @@ import { project as projectCard, aiBy, categoryOnly, conditionsOf, shortOf, main
 import { esc, frame, MARK, WORDMARK, FAVICON } from './frame.js';
 import { rankHistory } from '../ranking/moves.js';
 import { decisionOf, decisionsOf } from './favorites.js';
+import './assets/value.js';
+
+const { present, missing } = globalThis.TidingsValue;
+const numeric = (value, reason) => value == null ? missing(reason) : present(value);
 
 const labels = () => Object.fromEntries(Object.entries(WINDOWS).map(([id, { days }]) => [id, { label: `近 ${days} 天` }]));
 // 每页都带的：账号、安装目标、窗口名。
@@ -52,7 +56,7 @@ export function projectData(dataDir, fullName, ctx) {
     skillsTruncated: Boolean(m && (m.treeTruncated || m.skillsTruncated)),
     sources: m ? { readme: m.readme ? { path: m.readme.path, url: /^https:\/\//.test(m.readme.htmlUrl ?? '') ? m.readme.htmlUrl : `https://github.com/${name}` } : null, docs: m.docs.map((d) => d.path), fetchedAt: m.fetchedAt, generatedAt: g?.at ?? null } : null,
     // 不在涨星榜上（没有那次运行的数字）时，总 Star 取它所在榜单快照里的数。
-    total: newest.length ? null : listTotals(dataDir).of(id, name),
+    total: newest.length ? null : numeric(listTotals(dataDir).of(id, name), '暂缺'),
     // 数据日期（需求第 23 条）：和首页近 1 天报头同口径，写统计日和实际更新时间，更新失败写明。
     top: windowStatus(d1, newerFailure(readStatus(dataDir), 'd1', d1)).top,
   };
@@ -76,7 +80,7 @@ export function detail(dataDir, { id, name, profile, onCategory }, ctx, { find, 
   // 名次胶囊带名次变化和连续期数（#17），按总榜算。
   const ranks = onBoards.map(({ w, snapshot, entry }) => {
     const mv = history.moves(w, null, snapshot.statDay);
-    return { w, label: `近 ${WINDOWS[w].days} 天`, rank: entry.rank, tie: snapshot.entries.filter((x) => x.rank === entry.rank).length > 1, mv: mv ? mv(entry) : null, streak: history.streak(w, null, snapshot.statDay, entry) };
+    return { w, label: `近 ${WINDOWS[w].days} 天`, rank: numeric(entry.rank, '没有可用名次'), tie: snapshot.entries.filter((x) => x.rank === entry.rank).length > 1, mv: mv ? mv(entry) : null, streak: history.streak(w, null, snapshot.statDay, entry) };
   });
   const newest = [...(onBoards.length ? onBoards : onCategory ?? [])].sort((a, b) => Date.parse(b.snapshot.generatedAt) - Date.parse(a.snapshot.generatedAt));
   const shown = newest.length ? projectCard(dataDir, newest, ctx, find) : brief(dataDir, { id, fullName: name }, ctx, find, profile);
@@ -109,7 +113,7 @@ export function favoritesData(dataDir, ctx) {
       const { card, ranks, newest } = detail(dataDir, { id: f.projectId, name: repo, profile, onCategory: catList }, ctx, opts);
       projects[repo] = { ...card, ...shortFields(shownGenerated(profile)) };
       // 详情栏：卡片数字取哪次运行、统计格高亮哪个窗口、名次；不在涨星榜上时总 Star 另给。
-      views[repo] = { run: newest[0]?.snapshot.runId ?? null, win: ranks[0]?.w ?? null, ranks, total: newest.length ? null : total };
+      views[repo] = { run: newest[0]?.snapshot.runId ?? null, win: ranks[0]?.w ?? null, ranks, total: newest.length ? null : numeric(total, '暂缺') };
     }
     const p = projects[repo];
     const skill = f.skillPath ? { path: f.skillPath, name: f.skillName || f.skillPath.split('/').pop(), desc: p.skills.find((s) => s.path === f.skillPath)?.desc ?? '', missing: !profile?.material?.skills.some((s) => s.path === f.skillPath) } : null;

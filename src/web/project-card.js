@@ -7,6 +7,10 @@ import { readJson } from '../store.js';
 import { bucketOf, windowDays } from '../ranking/stat-day.js';
 import { PER_PAGE } from '../ranking/github.js';
 import { readProfile, shownGenerated, skillPurpose } from '../profiles/index.js';
+import './assets/value.js';
+
+const { present, missing } = globalThis.TidingsValue;
+const numeric = (value, reason) => value == null ? missing(reason) : present(value);
 
 const SERIES_DAYS = 30;
 
@@ -30,7 +34,12 @@ function runFigures(dataDir, w, snapshot, entry) {
     const span = series?.slice(-days);
     return [id, span && !span.includes(null) ? span.reduce((s, x) => s + x, 0) : null];
   }));
-  return { seriesDay: snapshot.statDay, series, gains: { ...gains, [w]: entry.gain }, total: entry.total };
+  return {
+    seriesDay: snapshot.statDay,
+    series: series ? series.map((n) => numeric(n, '缺少官方星数历史')) : missing('没有官方星数历史'),
+    gains: Object.fromEntries(Object.entries({ ...gains, [w]: entry.gain }).map(([id, n]) => [id, numeric(n, '暂缺')])),
+    total: numeric(entry.total, '暂缺'),
+  };
 }
 
 // 只上了分类榜的项目：卡片标出来（不写“简介生成中”），描述取候选里 GitHub 上的那句。

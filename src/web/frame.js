@@ -37,6 +37,7 @@ ${body}
 <script type="application/json" id="gc-data">${embed(data)}</script>
 <script src="/assets/sharks.js"></script>
 <script src="/assets/shell.js"></script>
+<script src="/assets/value.js"></script>
 ${js.map((f) => `<script src="/assets/${f}"></script>`).join('\n')}
 </body>
 </html>
