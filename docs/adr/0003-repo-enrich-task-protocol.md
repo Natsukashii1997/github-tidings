@@ -98,8 +98,15 @@ PRD 7.4 已定：与每日更新解耦；Mac 每 15 分钟巡检；09:00–23:45
 - `enrich-complete` 的 fencing 校验和副作用按同一串行区执行：先取得服务器索引写锁，再执行 SQLite `BEGIN IMMEDIATE`；在事务内条件校验 `status='processing'` 且 `claim_token` 匹配。不匹配就回滚、释放锁并返回过期回写，绝不发布 delta。匹配后写出 delta 新版本并原子替换 manifest，在同一事务内迁移 `favorite_pending`、更新任务为 completed 并写 `result_hash`，最后 COMMIT，再释放索引锁。
 - 超时回收（`enrich-claim` 和健康检查）也在 `BEGIN IMMEDIATE` 写事务中执行条件更新。完成回写持有 SQLite 写事务期间，回收、领取及其他写事务只能等待现有 busy timeout；取锁失败时本次失败、下轮重试，不能绕过事务更新任务。
 - delta 文件与 SQLite 不能组成跨介质事务。若 delta 新版本及 manifest 已发布、COMMIT 前进程崩溃，SQLite 会撤销未提交事务，任务仍为 processing 且原 token 仍有效；delta 中的结果来自当时有效 token。同一 token 重放时按 `repo_id` 覆盖相同结果。若任务后来被回收并由新执行器领取，新结果的 `fetched_at` 更新，按索引合并规则覆盖旧结果。
-- **COMMIT 返回错误的处理（GT76-P1-10）。** 所有处理均在释放服务器索引写锁之前完成。`src/web/center-db.js` 使用 Node 内置 `node:sqlite` 的 `DatabaseSync`，连接有 5 秒 `busy_timeout`；事务状态通过 `db.isTransaction` 读取。若 `COMMIT` 报 `SQLITE_BUSY`（按 SQLite 错误 `errcode` 的主码识别），只在该 busy timeout 预算内重试 `COMMIT`。若为其他错误或重试耗尽，检查 `db.isTransaction`：仍在事务中就显式 `ROLLBACK`，并确认 `db.isTransaction === false`；若回滚失败、事务状态仍活动或状态无法确认，则关闭该 `DatabaseSync` 连接，本次调用返回失败。若提交报错后 `db.isTransaction` 已为 false，读取任务行确认结果：completed 且 `result_hash` 相同表示实际已提交；processing 且原 `claim_token` 不变表示未提交且已回滚。不能确认这两种结果之一时关闭连接并返回失败。只有状态已确定后才释放索引锁。
-- 已确认回滚时，任务仍为 processing 且原 token 不变；已发布的 delta 版本保留，因为结果来自当时有效 token。同 token 重放按 `repo_id` 覆盖同一结果，再完成收藏迁移和任务提交；如果确认任务已提交，则按 completed 与 `result_hash` 返回幂等成功，不重复迁移收藏。COMMIT 返回错误、重试次数及最终确认状态都写入服务器日志，不记录敏感响应内容。
+- **COMMIT 返回错误的处理（GT76-P1-10）。** 本协议要求 `enrich-claim`、`enrich-complete`、`enrich-fail` 每次 SSH 调用都由 `scripts/server.sh` 经 `runuser` 启动一个独立短命 Node 进程；不得放进网站常驻进程执行。`enrich-complete` 和 `enrich-fail` 每次各处理一条回写，`enrich-claim` 按接口表处理领取批次。当前 `scripts/server.sh` 尚无这些子命令；P0-03 新增命令须沿用其 `as_site "$NODE" ...` 的单次命令模式。`enrich-complete` 的索引锁 fd 和 `DatabaseSync` 连接均属于该 Node 进程，以下无法确认状态时由进程退出 fail-stop。
+
+`src/web/center-db.js` 使用 Node 内置 `node:sqlite` 的 `DatabaseSync`，连接配置 5 秒 `busy_timeout`；事务状态通过 `db.isTransaction` 读取。COMMIT 重试的总时限固定为 10 秒，使用单调时钟计时；每次调用 COMMIT 前将本次 `busy_timeout` 设为不超过剩余总时限，防止累计等待超过 10 秒。若 COMMIT 报 `SQLITE_BUSY`（按 SQLite 错误 `errcode` 主码识别），只在该总时限内重试 COMMIT。重试成功则继续确认完成结果。其他 COMMIT 错误或重试超时后，读取 `db.isTransaction`：若为 true，执行 `ROLLBACK`；只有 ROLLBACK 成功且随后确认 `db.isTransaction === false`，才视为已回滚。ROLLBACK 成功且事务状态为 false，或 COMMIT 报错后 `db.isTransaction` 已为 false 时，都必须用新的、一次性 `db.prepare(...).get(...)` 查询重读任务行：只有 `completed` 且 `claim_token`、`result_hash` 与本次请求一致时按已提交处理并返回幂等成功，或 `processing` 且原 `claim_token` 不变时按已回滚处理并返回可重放的失败。任务行须在索引锁仍持有时确认，之后才可正常释放索引锁。
+
+若事务状态读取失败、ROLLBACK 失败或任务行读不出/状态不符合上述两种结果，必须 fail-stop：向 stderr 和服务器日志写一行错误，然后立即 `process.exit(非零)`；不调用 `db.close()`，也不主动释放索引锁。进程退出时由内核关闭数据库和索引锁的文件描述符；WAL 中没有提交帧的事务不会因此变成已提交。Mac 将该次 SSH 调用视为失败，下次用原 token 重放或等待超时回收。
+
+强制语句生命周期规则：`enrich-complete` 只使用会立即执行完毕的 `exec`、`run`、`get`、`all`；不得使用 `iterate()` 迭代器或 `SQLTagStore`。即使实现违反此约束，fail-stop 也不依赖语句是否结束：DatabaseSync.close() 返回成功或 `db.isOpen === false` 都不代表连接已实际销毁；完成回写路径不得依赖 `close()` 结束事务，状态无法确认时一律 fail-stop 退出进程。
+
+已确认回滚时，任务仍为 processing 且原 token 不变；已发布的 delta 版本保留，因为结果来自当时有效 token。同 token 重放按 `repo_id` 覆盖同一结果，再完成收藏迁移和任务提交；如果确认任务已提交，则按 completed 与 `result_hash` 返回幂等成功，不重复迁移收藏。COMMIT 错误、重试次数及最终确认状态都写入服务器日志，不记录敏感响应内容。
 
 ## Mac 运行窗口和巡检流程
 
@@ -122,7 +129,7 @@ PRD 7.4 已定：与每日更新解耦；Mac 每 15 分钟巡检；09:00–23:45
 | 动作 | 通道和格式 | 服务器责任 | 状态 |
 |---|---|---|---|
 | 领取 | **新增** `bash scripts/server.sh enrich-claim`；服务器 stdout 返回 JSON 数组，每项含 `task_id`、`claim_token`、任务字段及小写对象名；空队列返回 `[]` | 以 `BEGIN IMMEDIATE` 开启单个写事务，按服务器时钟条件回收超时任务，再领取最多 10 条到期任务；每条生成新的 UUID `claim_token` 并在该事务提交 processing |
-| 成功回写 | **新增** `bash scripts/server.sh enrich-complete`，stdin 一行 JSON：`{task_id, claim_token, repo_id, result}` | 先取服务器索引写锁，再 `BEGIN IMMEDIATE` 并在事务内校验 processing 和 token；匹配后发布 delta/manifest、迁移收藏、写任务结果与摘要并提交；已完成且 token、repo_id、`result_hash` 一致时返回幂等成功；其余按回写判定表拒绝 |
+| 成功回写 | **新增** `bash scripts/server.sh enrich-complete`，stdin 一行 JSON：`{task_id, claim_token, repo_id, result}`；每次 SSH 调用由 `runuser` 启动一个独立短命 Node 进程，一次只处理一条回写，不得放进网站常驻进程 | 当前 `scripts/server.sh` 尚未实现此子命令；P0-03 须沿用 `as_site "$NODE" ...` 单次进程模式。先取服务器索引锁，再 `BEGIN IMMEDIATE` 并在事务内校验 processing 和 token；匹配后发布 delta/manifest、迁移收藏、写任务结果与摘要并提交。COMMIT 错误依上文在索引锁内重试、回滚并核对任务；无法确认时 fail-stop。已完成且令牌、repo_id、`result_hash` 一致时返回幂等成功；其余按回写判定表拒绝 |
 | 失败回写 | **新增** `bash scripts/server.sh enrich-fail`，stdin 一行 JSON：`{task_id, claim_token, failure_type, error}` | 必须匹配当前 processing 的 token；匹配才按退避更新状态，否则返回“过期回写”且不改状态 |
 | 新收藏及手动重试 | **新增** 网站收藏卡操作；登录用户经收藏页面请求服务器处理，不经 Mac 文件推送 | 同对象最多一条未完成任务；failed_permanent 被新收藏触发时复用并重置，写入新账号的 `favorite_pending`；已有 completed 且有 repo_id 时直接写 favorites。手动重试校验该账号的 pending 关联后重置唯一任务 |
 | 发布公共索引 | Mac 每日更新生成 `data/search-index-incoming/public.json`，随后写其 SHA-256 十六进制校验文件 `public.json.sha256`；现有 rsync 原样推送同路径，成功后既有 `pushData()` 才调用 apply | apply 持索引锁验证校验和及 JSON；有效时生成版本文件并原子换 manifest；无效时记录失败、保留原 manifest 和 delta，不清理数据 |
@@ -186,7 +193,7 @@ Mac 本机的业务数据写入集合不相交：每日更新写每日数据及�
 | GitHub 临时失败 | processing 任务；依次使用假响应和假时钟 | 覆盖限流、网络、5xx、退避第 1–5 次及可重试失败第 6 次；另测 403 + `X-RateLimit-Reset` + `X-RateLimit-Remaining > 0` | 限流只认 Remaining=0、Retry-After 或明确 secondary rate limit；指定 403 反例归 other；等待依次为 15 分钟、1 小时、6 小时、24 小时、72 小时，第六次失败才永久失败 | `test/enrich/retry.test.js` |
 | 每日推送后可检索 | delta 中有仓库 A，待推公共索引也有 A 且版本更新 | rsync 后 apply 发布公共索引并清理旧 delta，再查询 | 查询仍通过同一 manifest 读取一对文件，A 可检索 | `test/enrich/index-merge.test.js` |
 | manifest 读快照竞态 | 查询读完 V0 manifest，已取得 V0 两份文件名；之后将连续发布 V1、V2 | 暂停查询读两份文件之间，连续完成两次独立发布，再恢复查询 | 查询仍读完 V0 的完整公共/增量配对；清理器按各文件实际被替换的时间计算 10 分钟宽限，不按版本号提前删除；新查询读 V2 配对 | `test/enrich/index-snapshot.test.js` |
-| 完成回写 fencing、回收并发及 COMMIT 故障 | Mac-1 持有 processing 任务的有效 token；在 token 校验后、manifest 替换前设置屏障；另准备 manifest 已发布后的 COMMIT 故障注入 | 同时触发超时回收和 Mac-2 领取；分别注入 SQLITE_BUSY 一次后 COMMIT 成功，以及非 BUSY COMMIT 错误；再用原 token 重放 | 回收/领取等待 Mac-1 提交后重试（任务已 completed，回收不生效），或 Mac-1 校验发现 token 已失效而不发布 delta；busy timeout 内未取得写事务的请求失败并重试。COMMIT 故障路径必须在释放索引锁前确认已提交或已回滚；回滚后重放最终只有一条正确 delta 和一组正式收藏，已提交时按 `result_hash` 幂等返回；任何时序都不得出现旧结果进入 delta、任务却由 Mac-2 持有 | `test/enrich/complete-fencing.test.js` |
+| 完成回写 fencing、回收并发及 COMMIT 故障 | 单次 SSH 调用对应独立短命 Node 进程；Mac-1 持有 processing 任务的有效 token；在 token 校验后、manifest 替换前设置屏障；另准备 manifest 已发布后的 COMMIT 故障注入 | 同时触发超时回收和 Mac-2 领取；分别注入 SQLITE_BUSY 后在 10 秒总时限内 COMMIT 成功，以及非 BUSY COMMIT 错误；另保留一个未完成的 prepared statement（迭代器只读一半），注入非 BUSY COMMIT 错误和 ROLLBACK 失败；再用原 token 重放。另测 COMMIT 报错但事务实际已提交 | 回收/领取等待 Mac-1 提交后重试（任务已 completed，回收不生效），或 Mac-1 校验发现令牌已失效而不发布 delta。普通提交错误须在释放索引锁前确认事务结果；ROLLBACK 失败时进程非零退出且退出前不释放索引锁，另一进程在其退出前拿不到锁；退出后新连接看到 processing 和原 token。重放后仅有一条正确 delta 和一组正式收藏；实际已提交的路径重读任务行并按 `result_hash` 幂等成功 | `test/enrich/complete-fencing.test.js` |
 | incoming 校验失败 | 当前 manifest 指向有效旧索引；incoming JSON 与 sha256 不匹配，或 JSON 格式错误 | 运行服务器 apply | 报发布失败；manifest、当前索引和 delta 不变，旧索引继续服务 | `test/enrich/index-input.test.js` |
 
 另外应有单元测试覆盖每条状态转移、超时清 token、重复失败回写、manifest 原子切换/旧版本清理、内核锁竞争与进程退出后的自动释放、SQLite busy 重试。此表中的测试文件是 P0-03 拟新增内容，不表示它们当前存在或已通过。
@@ -202,7 +209,7 @@ Mac 本机的业务数据写入集合不相交：每日更新写每日数据及�
 | 重试次数与退避 | 保留 PRD 示例的 15 分钟、1 小时、6 小时，补为 24 小时、72 小时；允许 5 次重试，第 6 次可重试失败才永久失败。PRD 未定义尝试次数上限，具体次数为本规格补充 |
 | processing 超时 | 保持超过 30 分钟退回 pending；服务器在领取和健康检查统计时按服务器时钟回收，避免跨机器时钟差异 |
 | 幂等 | 每对象同类型最多一条未完成任务；pending、processing、failed_retryable 复用，failed_permanent 由新收藏触发重置；completed 且有 repo_id 时新收藏直接写正式 favorites。部分唯一索引覆盖全部未完成状态 |
-| 结果回写 | 保持服务器资料与检索记录立即更新；先持服务器索引锁、再 BEGIN IMMEDIATE 并在事务内校验 token，之后发布 delta/manifest、迁移收藏并更新任务，最后提交；结果规范化摘要存入 `result_hash`。COMMIT 错误按 `node:sqlite` 的 `db.isTransaction` 判定事务状态并在释放索引锁前处理；失败写服务器日志 |
+| 结果回写 | 保持服务器资料与检索记录立即更新；先持服务器索引锁、再 BEGIN IMMEDIATE 并在事务内校验 token，之后发布 delta/manifest、迁移收藏并更新任务，最后提交；结果规范化摘要存入 `result_hash`。COMMIT 最多重试 10 秒；事务状态由 `node:sqlite` 的 `db.isTransaction` 与一次性任务查询确认。状态无法确认时独立 Node 命令 fail-stop，退出前记录 stderr/服务器日志，进程退出释放内核锁；不依赖 `DatabaseSync.close()` 结束事务 |
 | 索引合并 | 保持公共与增量分开、查询合并、较新为准、推送不覆盖增量；公共索引先推 incoming 及 SHA-256，再由服务器索引锁写版本化文件、原子替换 manifest 并发布 delta 清理版本；补全回写持同锁发布新 delta 版本。查询先读一次 manifest，再读其配对文件，旧版本至少保留 10 分钟 |
 | 可观察性 | 保持设置页队列计数、最近巡检、健康检查超过 24 小时提示；新增按 `update-state.json` 开始时间报告运行超过 6 小时的每日更新 |
 | 验收 | 保留原恢复场景，并增加内核锁竞争/释放、永久失败任务重置、完成回写与超时回收并发、连续索引发布中的快照读取测试；具体测试文件是拟新增 |
