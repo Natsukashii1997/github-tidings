@@ -15,23 +15,9 @@
 
 ## 验证结果
 
-按要求执行的 `npm test` 原样输出如下，退出码 255，命令没有给出测试统计：
+2026-12-07 在 a223dbf（已变基到 main 3ddfcab）上跑 `npm test`：tests 249，pass 248，fail 0，skipped 1；CI 的 test 检查也跑同一条命令。
 
-```text
-> test
-> node --test "test/**/*.test.js"
-```
-
-为取得完整文件集的统计，另以单并发方式运行 `node --test --test-concurrency=1 test/*.test.js`；原始汇总为：
-
-```text
-ℹ tests 245
-ℹ pass 185
-ℹ fail 59
-ℹ skipped 1
-```
-
-失败主要受隔离环境限制：涉及本机网站的测试报 `listen EPERM: operation not permitted 127.0.0.1`；钩子测试启动 `git` 子进程报 `spawnSync git EPERM`，读取 Git 状态的测试也因此失败。全量结果不能判为通过。与本任务相关的定向测试均通过：
+与本任务相关的定向测试输出如下：
 
 ```text
 node --test test/stat-day.test.js
@@ -56,6 +42,8 @@ node --test --test-name-pattern='统计日结束前生成的旧快照' test/home
 ```
 
 新增测试 2 项，分别是 `test/stat-day.test.js` 的“30 天窗口按出榜时刻所在周取桶：周日出榜回补 5 天无余量，周一至周六有 1 至 6 天余量”与 `test/home.test.js` 的“统计日结束前生成的旧快照在首页标明最后一天未数完”，两项均通过。
+
+编写时所在的隔离环境不能监听本机端口和启动 git 子进程，因此当时只跑了定向测试；全量由上面所述沙盒外补跑。
 
 ## 本次改动
 
