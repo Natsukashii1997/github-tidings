@@ -3,7 +3,7 @@
 // 数据全在页面里，切换窗口只在本页重画。筛选或搜索时不单列前三，命中的都进列表，名次保持原样。类型按定义标签分，点色带一段或图例一项筛选，再点取消。
 // 搜索范围：项目名、说明标签、定义标签、一句话、主要用途、使用场景。刷新后停在同一个窗口和项目上（?w=、?sel=）。
 (() => {
-  const { D, esc, num, wan, md, pad, PER, chart, st, say, def, item, gen, noCopy, drawer, act, syncStars, rankText, plainRankText, gainText, starText } = BW;
+  const { D, esc, num, wan, md, pad, PER, chart, st, say, def, item, gen, noCopy, drawer, act, syncStars, rankText, plainRankText, gainText, starText, countText } = BW;
   const $ = (id) => document.getElementById(id);
   const q = new URLSearchParams(location.search);
   const s = { w: Object.hasOwn(D.windows, q.get('w')) ? q.get('w') : 'd1', type: '', st: '', q: '', sel: q.get('sel') };
@@ -18,7 +18,7 @@
   const desc = (it) => (it.what != null ? `${it.what}${it.problem ?? ''}` : gen(it));
   const av = (it, n) => `<img class="av" src="${esc(it.avatar)}" width="${n}" height="${n}" alt="">`;
   const copyBtn = (it) => HO.quick(it, { disabled: noCopy(it), cls: 'btn sm' });
-  const skills = (it, n = 3) => (it.skills.length ? `<span class="sk">${it.skills.slice(0, n).map((x) => `<code>${esc(x.name)}</code>`).join('')}${it.skills.length > n ? `<em>等 ${it.skills.length} 个 Skill</em>` : ''}</span>` : '');
+  const skills = (it, n = 3) => (it.skills.length ? `<span class="sk">${it.skills.slice(0, n).map((x) => `<code>${esc(x.name)}</code>`).join('')}${it.skills.length > n ? `<em>等 ${countText(it.skills.length)} 个 Skill</em>` : ''}</span>` : '');
 
   // 报头：数据新鲜度、第一名、新面孔、飙升最多；口径放在标题的悬停说明里。
   // 新鲜度：统计日是 GitHub 统计日（美国太平洋时间），太平洋零点是北京 16:00（夏令时 15:00），都在北京 18:00 出榜之前（#83）。
@@ -37,17 +37,17 @@
     const rise = items.filter((it) => it.e.mv?.kind === 'up').sort((x, y) => y.e.mv.n - x.e.mv.n)[0];
     const [most] = Object.entries(b.types).sort((x, y) => y[1] - x[1]);
     const [, mo, d] = W.day.split('-').map(Number);
-    return `<div><div class="kick"><span>${mo}月${d}日</span><span class="fresh ${tone}" title="${late > 0 ? `已 ${late} 天没有新数据。` : ''}${esc(W.top.text)}"><i></i>${tone ? '数据未更新' : '数据已更新'}</span></div><h1 title="${esc(W.label)} · 口径：${esc(W.lede.span)}，全站 ${W.lede.candidates} 个候选，官方核数 ${W.lede.checks} 次">${title}</h1></div>
+    return `<div><div class="kick"><span>${mo}月${d}日</span><span class="fresh ${tone}" title="${late > 0 ? `已 ${countText(late)} 天没有新数据。` : ''}${esc(W.top.text)}"><i></i>${tone ? '数据未更新' : '数据已更新'}</span></div><h1 title="${esc(W.label)} · 口径：${esc(W.lede.span)}，全站 ${countText(W.lede.candidates)} 个候选，官方核数 ${countText(W.lede.checks)} 次">${title}</h1></div>
       <div class="tick">${top ? `
         <div><div class="k">第一名</div><div class="v"><b data-open="${esc(top.repo)}">${esc(top.name)}</b><small>${top.st?.kind === 'crown' ? esc(top.st.text) : '本期登顶'}</small></div></div>
-        <div><div class="k">新面孔</div>${hasPrev ? `<div class="v">${fresh.length} 个</div><div class="fc">${fresh.slice(0, 6).map((it) => `<span class="face" data-open="${esc(it.repo)}" title="${esc(it.repo)}">${av(it, 18)}</span>`).join('')}</div>` : '<div class="v"><small>暂无上一期</small></div>'}</div>
-        <div><div class="k">飙升最多</div><div class="v">${rise ? `<b data-open="${esc(rise.repo)}">${esc(rise.name)}</b><small class="up">▲${rise.e.mv.n}</small>` : '<small>暂无名次变化</small>'}</div></div>
-        <div><div class="k">最多的定义标签</div><div class="v">${most ? `${esc(most[0])}<small>${most[1]} / ${items.length}</small>` : '<small>还没有定义标签</small>'}</div></div>` : ''}
+        <div><div class="k">新面孔</div>${hasPrev ? `<div class="v">${countText(fresh.length)} 个</div><div class="fc">${fresh.slice(0, 6).map((it) => `<span class="face" data-open="${esc(it.repo)}" title="${esc(it.repo)}">${av(it, 18)}</span>`).join('')}</div>` : '<div class="v"><small>暂无上一期</small></div>'}</div>
+        <div><div class="k">飙升最多</div><div class="v">${rise ? `<b data-open="${esc(rise.repo)}">${esc(rise.name)}</b><small class="up">▲${countText(rise.e.mv.n)}</small>` : '<small>暂无名次变化</small>'}</div></div>
+        <div><div class="k">最多的定义标签</div><div class="v">${most ? `${esc(most[0])}<small>${countText(most[1])} / ${countText(items.length)}</small>` : '<small>还没有定义标签</small>'}</div></div>` : ''}
       </div>
-      ${items.length ? `<div class="band">${mix()}<div class="lg">${Object.entries(b.types).map(([t, n]) => `<span data-type="${esc(t)}" data-ft="${esc(t)}" class="${s.type === t ? 'on' : ''}">${esc(t)} <b>${n}</b></span>`).join('')}</div></div>` : ''}`;
+      ${items.length ? `<div class="band">${mix()}<div class="lg">${Object.entries(b.types).map(([t, n]) => `<span data-type="${esc(t)}" data-ft="${esc(t)}" class="${s.type === t ? 'on' : ''}">${esc(t)} <b>${countText(n)}</b></span>`).join('')}</div></div>` : ''}`;
   }
   // 类型构成：按定义标签分段，段长按个数，点一段只看这一类；还没生成定义标签的放最后一段灰色，不能点
-  const mix = () => `<div class="mix">${Object.entries(b.types).map(([t, n]) => `<i data-type="${esc(t)}" data-ft="${esc(t)}" style="flex:${n}" class="${s.type === t ? 'on' : ''}" title="${esc(t)} ${n} 个，点击只看这一类"></i>`).join('')}${b.untyped ? `<i class="none" style="flex:${b.untyped}" title="${b.untyped} 个还没生成定义标签"></i>` : ''}</div>`;
+  const mix = () => `<div class="mix">${Object.entries(b.types).map(([t, n]) => `<i data-type="${esc(t)}" data-ft="${esc(t)}" style="flex:${n}" class="${s.type === t ? 'on' : ''}" title="${esc(t)} ${countText(n)} 个，点击只看这一类"></i>`).join('')}${b.untyped ? `<i class="none" style="flex:${b.untyped}" title="${countText(b.untyped)} 个还没生成定义标签"></i>` : ''}</div>`;
   const fbar = () => `<div class="segs" role="group" aria-label="时间窗口">${Object.entries(D.windows).map(([w, W]) => `<button data-w="${w}" aria-selected="${w === s.w}">${esc(W.label)}</button>`).join('')}</div>
     <span class="sp"></span>
     <label class="dd">定义标签：<select data-sel="type"><option value="">全部</option>${Object.entries(b.types).map(([t, n]) => `<option value="${esc(t)}"${s.type === t ? ' selected' : ''}>${esc(t)}（${n}）</option>`).join('')}</select></label>
@@ -94,7 +94,7 @@
     const rest = podium ? shown.slice(3) : shown;
     $('sec').hidden = podium && !rest.length;
     $('list').innerHTML = rest.map(row).join('') || (b.W.empty ? `<div class="empty"><b>${esc(b.W.empty.title)}</b>${esc(b.W.empty.text)}</div>` : '<div class="empty">没有符合条件的项目</div>');
-    $('count').textContent = filtered ? `筛出 ${shown.length} 个` : rest.length ? `No.${rankText(rest[0].rank)} – ${rankText(rest.at(-1).rank)}` : '';
+    $('count').textContent = filtered ? `筛出 ${countText(shown.length)} 个` : rest.length ? `No.${rankText(rest[0].rank)} – ${rankText(rest.at(-1).rank)}` : '';
     if (s.sel && !shown.some((it) => it.repo === s.sel)) close(); else if (s.sel) open(s.sel, false);
     syncStars();
     remember();

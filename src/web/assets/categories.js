@@ -5,7 +5,9 @@
 // 赞踩、换卡、恢复都写进库（POST /api/picks/...），写成功才改页面；换卡和恢复只有所有者看得到入口，伙伴只能投票。
 // 历史榜按类别真筛选（只留这一类，名次不变）；热点榜按原型不筛。顶栏搜索只过滤本页的历史榜和热点榜。
 (() => {
-  const { D, esc, num, wan, pad, view, drawer, act, syncStars, toast, noCopy } = BW;
+  const { D, esc, num, wan, pad, rankText, view, drawer, act, syncStars, toast, noCopy, totalText, starText } = BW;
+  const { render: renderValue, present } = TidingsValue;
+  const renderCount = (value) => renderValue(present(value), String);
   const $ = (id) => document.getElementById(id);
   // 类别色（同定稿原型 all.js、收藏页）；还没归类的用灰
   const CC = { 'Agent／MCP': '#0969da', Skill: '#8250df', 'AI 应用工具': '#bf3989', '开发者工具与基础设施': '#1a7f37', '开发框架与组件库': '#0f8f8a', '工作流自动化': '#bc4c00', '知识管理与办公效率': '#9a6700', '数据库与数据工具': '#3a43b8', 其他: '#8c959f' };
@@ -29,7 +31,7 @@
   // ── 报头：右侧三格点了平滑滚到对应的榜 ──
   function mast() {
     const H = D.hist?.entries.length ?? 0, T = D.hot?.entries.length ?? 0;
-    const tk = [['pick', '精选榜', `${D.picks.tags.length} 类<small>每类最多 ${D.picks.slots} 张</small>`], ['hist', '历史榜', H ? `前 ${H}<small>Skill 安装量</small>` : '暂无数据'], ['hot', '热点榜', T ? `前 ${T}<small>讨论热度</small>` : '暂无数据']];
+    const tk = [['pick', '精选榜', `${renderCount(D.picks.tags.length)} 类<small>每类最多 ${renderCount(D.picks.slots)} 张</small>`], ['hist', '历史榜', H ? `前 ${renderCount(H)}<small>Skill 安装量</small>` : '暂无数据'], ['hot', '热点榜', T ? `前 ${renderCount(T)}<small>讨论热度</small>` : '暂无数据']];
     $('mast').innerHTML = `<div><div class="kick"><span>精选 · 历史 · 热点</span></div><h1><span class="tt"><span class="ghost" aria-hidden="true">Boards</span><b>发现</b></span></h1></div>
       <div class="tick">${tk.map(([k, n, v]) => `<div data-go="${k}"><div class="k">${n}</div><div class="v">${v}</div></div>`).join('')}</div><div class="band"></div>`;
   }
@@ -39,7 +41,7 @@
   const tag = () => D.picks.tags[cf.k];
   const center = (t) => Math.floor((t?.cards.length ?? 0) / 2);
   cf.i = center(tag());
-  const vote = (c) => `<div class="vote"><button data-vote="1" aria-pressed="${c.mine === 1}" title="${c.mine === 1 ? '再点撤回' : '有用'}">▲ <b>${c.up}</b></button><button data-vote="-1" aria-pressed="${c.mine === -1}" title="${c.mine === -1 ? '再点撤回' : '没用'}">▼ <b>${c.down}</b></button></div>`;
+  const vote = (c) => `<div class="vote"><button data-vote="1" aria-pressed="${c.mine === 1}" title="${c.mine === 1 ? '再点撤回' : '有用'}">▲ <b>${renderCount(c.up)}</b></button><button data-vote="-1" aria-pressed="${c.mine === -1}" title="${c.mine === -1 ? '再点撤回' : '没用'}">▼ <b>${renderCount(c.down)}</b></button></div>`;
   function card(c, i) {
     const p = P(c.repo), [owner, name] = c.repo.split('/'), d = i - cf.i, use = (p.use ?? []).slice(0, 3);
     const text = p.line ? `<p class="g2-ln">${esc(p.line)}</p>` : p.ghDesc ? `<p class="g2-ln gh"><small>GitHub 上的描述</small>${esc(p.ghDesc)}</p>` : '';
@@ -47,7 +49,7 @@
       <div class="g2-hd">${AV(c.repo, 38)}<div style="min-width:0"><h3>${esc(name)}</h3><span>${esc(owner)}${c.pinned ? ' · <i class="man">手动</i>' : c.suggested ? ` · <i class="sug" title="${esc(sugTitle(c.suggested))}">${esc(AI_NAMES[c.suggested.by] ?? c.suggested.by)} 建议</i>` : ''}</span></div></div>
       ${text}
       ${use.length ? `<div class="g2-sec"><h5>能做什么</h5><ul>${use.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
-      <div class="g2-sp"><div><span>定义标签</span><b>${esc(p.type ?? '—')}</b></div><div><span>总 Star</span><b>${c.total == null ? '—' : wan(c.total)}</b></div><div><span>Skill</span><b>${p.skills.length || '—'}</b></div></div>
+      <div class="g2-sp"><div><span>定义标签</span><b>${esc(p.type ?? '—')}</b></div><div><span>总 Star</span><b>${esc(totalText(c.total))}</b></div><div><span>Skill</span><b>${p.skills.length ? renderCount(p.skills.length) : '—'}</b></div></div>
       <div class="act only-on">${vote(c)}${D.picks.canEdit ? '<button class="ic" data-swap title="换卡">⇄</button>' : ''}</div></article>`;
   }
   const copyBtn = (c) => (c ? HO.quick(P(c.repo), { disabled: noCopy(P(c.repo)), cls: 'lk' }) : '');
@@ -57,7 +59,7 @@
     const cur = t.cards[cf.i];
     $('sec-pick').innerHTML = `<nav class="flt" aria-label="精选标签">${D.picks.tags.map((x, k) => `<button class="${k === cf.k ? 'on' : ''}" data-cfk="${k}" style="--c:${esc(x.color)}"${x.note ? ` title="${esc(x.note)}"` : ''}><i></i>${esc(x.name)}</button>`).join('')}</nav>
       <div class="flow" style="--c:${esc(t.color)}"><div class="fw" style="--k:${K}">${t.cards.map(card).join('')}</div>${t.cards.length ? '' : '<div class="empty"><b>这一类还没有卡</b>每天补完标签后按总 Star 补满。</div>'}</div>
-      <div class="hint" style="--c:${esc(t.color)}"><span>← → 切换</span><div class="dots">${t.cards.map((_, i) => `<i class="${i === cf.i ? 'on' : ''}" data-cfi="${i}"></i>`).join('')}</div><span>每类最多 ${D.picks.slots} 张 · 默认按总 Star${t.manual ? ` · 手动换了 ${t.manual} 张` : ''}</span>${copyBtn(cur)}</div>`;
+      <div class="hint" style="--c:${esc(t.color)}"><span>← → 切换</span><div class="dots">${t.cards.map((_, i) => `<i class="${i === cf.i ? 'on' : ''}" data-cfi="${i}"></i>`).join('')}</div><span>每类最多 ${renderCount(D.picks.slots)} 张 · 默认按总 Star${t.manual ? ` · 手动换了 ${renderCount(t.manual)} 张` : ''}</span>${copyBtn(cur)}</div>`;
     fit();
   }
   // 放大倍数：在 1 倍时量一次卡片铺开的总宽和卡高，按窗口宽度和轮播区高度算；最小 1 倍、最大 1.15 倍
@@ -130,7 +132,7 @@
   function panel() {
     if (!sw) { $('swhost').innerHTML = ''; return; }
     const t = tag(), c = t.cards[sw.i];
-    $('swhost').innerHTML = `<div class="sw-mask" data-swclose></div><div class="sw" role="dialog" aria-label="换卡"><div class="sw-h"><b>换掉「${esc(c.repo.split('/')[1])}」</b><span>放进「${esc(t.name)}」的第 ${c.slot} 张</span><button data-swclose aria-label="关闭">✕</button></div>
+    $('swhost').innerHTML = `<div class="sw-mask" data-swclose></div><div class="sw" role="dialog" aria-label="换卡"><div class="sw-h"><b>换掉「${esc(c.repo.split('/')[1])}」</b><span>放进「${esc(t.name)}」的第 ${renderCount(c.slot)} 张</span><button data-swclose aria-label="关闭">✕</button></div>
       <label class="search sw-q"><span>⌕</span><input data-swq placeholder="搜仓库名，或粘贴 GitHub 地址" aria-label="搜仓库名，或粘贴 GitHub 地址"></label>
       <div class="sw-l" id="swl"></div>
       <div class="sw-f"><button class="btn sm" data-reset>恢复成按星数前 ${D.picks.slots}</button></div></div>`;
@@ -142,7 +144,7 @@
     if (!el) return;
     if (!sw.items) { el.innerHTML = '<p>正在找候选…</p>'; return; }
     const note = sw.already ? `<p>「${esc(sw.already)}」已经在这一类里了。</p>` : sw.missing ? `<p>本地数据里还没有「${esc(sw.missing)}」。<button class="btn sm sw-look" data-lookup${sw.looking ? ' disabled' : ''}>${sw.looking ? '正在查…' : '联网查 GitHub'}</button></p>` : '';
-    el.innerHTML = note + (sw.items.length ? sw.items.map((x) => `<button data-pick="${x.projectId}"${x.inTags >= 2 ? ' disabled title="已经在 2 个标签里了，换不进来"' : ''}>${img(x.fullName, x.ownerId, 22)}<b>${esc(x.fullName.split('/')[1])}</b><span>${esc(x.line ?? x.description ?? x.fullName)}</span><em>${x.total == null ? '—' : `★ ${wan(x.total)}`}</em></button>`).join('') : note ? '' : '<p>没有符合条件的项目。</p>');
+    el.innerHTML = note + (sw.items.length ? sw.items.map((x) => `<button data-pick="${x.projectId}"${x.inTags >= 2 ? ' disabled title="已经在 2 个标签里了，换不进来"' : ''}>${img(x.fullName, x.ownerId, 22)}<b>${esc(x.fullName.split('/')[1])}</b><span>${esc(x.line ?? x.description ?? x.fullName)}</span><em>${esc(starText(x.total))}</em></button>`).join('') : note ? '' : '<p>没有符合条件的项目。</p>');
   }
   async function search(text) {
     const seq = (sw.seq = (sw.seq ?? 0) + 1);
@@ -186,21 +188,21 @@
   }
 
   // ── 历史榜（横条）和热点榜（C 走势线）：A 报头式栏头，两栏栏头和副行定高 ──
-  const H = D.hist?.entries ?? [], MAX = H[0]?.installs || 1;
+  const H = D.hist?.entries ?? [], MAX = H[0]?.installs?.value || 1;
   const catOf = (x) => x.cat ?? NONE;
   const CATS = [...Object.keys(CC), NONE].map((c) => [c, H.filter((x) => catOf(x) === c).length]).filter(([, n]) => n);
   let ON = '';
   const stale = (b) => (b?.failure ? `<span class="bad" title="${esc(b.failure.error)}">更新失败 · ${b.day ? `显示 ${md(b.day)} 数据` : '还没有数据'}</span> · ` : '');
-  const chips = () => [['', H.length], ...CATS].map(([c, n]) => `<button class="${ON === c ? 'on' : ''}" data-hcat="${esc(c)}" style="--c:${c ? cc(c) : '#1f2328'}">${c ? '<i></i>' : ''}${esc(c ? SN[c] ?? c : '全部')}<b>${n}</b></button>`).join('');
-  const histTop = () => `<header class="ch"><div><span class="kk">ALL-TIME · 前 ${H.length}</span><h3>历史榜</h3></div><span class="nt"${D.hist?.note ? ` title="${esc(D.hist.note)}"` : ''}>${stale(D.hist)}按 Skill 安装量排</span></header><div class="sub chips">${chips()}</div>`;
+  const chips = () => [['', H.length], ...CATS].map(([c, n]) => `<button class="${ON === c ? 'on' : ''}" data-hcat="${esc(c)}" style="--c:${c ? cc(c) : '#1f2328'}">${c ? '<i></i>' : ''}${esc(c ? SN[c] ?? c : '全部')}<b>${renderCount(n)}</b></button>`).join('');
+  const histTop = () => `<header class="ch"><div><span class="kk">ALL-TIME · 前 ${renderCount(H.length)}</span><h3>历史榜</h3></div><span class="nt"${D.hist?.note ? ` title="${esc(D.hist.note)}"` : ''}>${stale(D.hist)}按 Skill 安装量排</span></header><div class="sub chips">${chips()}</div>`;
   function histRows() {
     if (!D.hist?.entries.length) return '<div class="none"><b>还没有历史榜数据</b>每天抓一次 skills.sh 的全时段安装数据。</div>';
     const shown = H.filter((x) => (!ON || catOf(x) === ON) && ((x.repo && hit(x.repo)) || !q || `${x.skill} ${x.source}`.toLowerCase().includes(q)));
     if (!shown.length) return '<div class="none"><b>没有符合条件的 Skill</b></div>';
     // 每行一个来源：安装量最高的 Skill 名（同一来源有几个时注明「等 N 个」）、来源、累计安装量。在 GitHub 上的点了打开所在仓库的详情栏；网址来源的点了去 skills.sh。
     return `<div class="ls">${shown.map((x) => {
-      const bar = `<span class="n">${x.rank}</span><div class="hb-bar"><i></i>${x.repo ? AV(x.repo, 20) : `<span class="av ph">${esc(x.source[0].toUpperCase())}</span>`}<b>${esc(x.skill)}</b>${x.count > 1 ? `<small class="cnt">等 ${x.count} 个</small>` : ''}${x.mirrors ? `<small class="cnt" title="同一套 Skill 还放在另外 ${x.mirrors} 个来源">另有 ${x.mirrors} 个来源</small>` : ''}<span>${esc(x.source)}</span><em>${num(x.installs)}</em></div>`;
-      const style = `--c:${cc(x.cat)};--p:${(x.installs / MAX * 100).toFixed(2)}%`;
+      const bar = `<span class="n">${renderValue(x.rank, String)}</span><div class="hb-bar"><i></i>${x.repo ? AV(x.repo, 20) : `<span class="av ph">${esc(x.source[0].toUpperCase())}</span>`}<b>${esc(x.skill)}</b>${x.count.value > 1 ? `<small class="cnt">等 ${renderValue(x.count, String)} 个</small>` : ''}${x.mirrors.value ? `<small class="cnt" title="同一套 Skill 还放在另外 ${renderValue(x.mirrors, String)} 个来源">另有 ${renderValue(x.mirrors, String)} 个来源</small>` : ''}<span>${esc(x.source)}</span><em>${renderValue(x.installs, num)}</em></div>`;
+      const style = `--c:${cc(x.cat)};--p:${(x.installs.value / MAX * 100).toFixed(2)}%`;
       return x.repo
         ? `<div class="hb-r" data-open="${esc(x.repo)}" data-from="hist" style="${style}" title="${esc(brief(x.repo))}">${bar}</div>`
         : `<a class="hb-r" href="${esc(x.url)}" target="_blank" rel="noopener" style="${style}" title="在 skills.sh 上看">${bar}</a>`;
@@ -217,24 +219,24 @@
     const last = xy.at(-1);
     return `<svg viewBox="-3 0 126 30" width="124" height="30" aria-hidden="true">${area ? `<path d="${area}" fill="rgba(207,34,46,.08)"/>` : ''}<path d="${line}" fill="none" stroke="${HOT}" stroke-width="1.6" stroke-linejoin="round"/>${last ? `<circle cx="${last[0]}" cy="${last[1].toFixed(1)}" r="2.6" fill="${HOT}"/>` : ''}</svg>`;
   }
-  const change = (c) => (!c ? '<small class="dn" title="前一天没有记录">—</small>' : c.ratio == null ? (c.delta > 0 ? '<small class="up" title="前一天热度是 0">↑ 新</small>' : '<small class="dn">—</small>') : `<small class="${c.ratio >= 0 ? 'up' : 'dn'}">${c.ratio >= 0 ? '↑' : '↓'} ${Math.abs(Math.round(c.ratio * 100))}%</small>`);
+  const change = (c) => (!c ? '<small class="dn" title="前一天没有记录">—</small>' : c.ratio == null ? (c.delta.value > 0 ? '<small class="up" title="前一天热度是 0">↑ 新</small>' : '<small class="dn">—</small>') : `<small class="${c.ratio.value >= 0 ? 'up' : 'dn'}">${c.ratio.value >= 0 ? '↑' : '↓'} ${renderValue(c.ratio, (n) => Math.abs(Math.round(n * 100)))}%</small>`);
   // 悬停说明：各来源的热度（点赞 + 评论）和帖子数
-  const srcTip = (x) => `${brief(x.repo)}\n${Object.entries(x.sources).filter(([, v]) => v > 0).map(([s, v]) => `${D.hot.sources[s]?.name ?? s} ${num(v)}`).join(' · ')} · ${x.posts} 个帖子`;
+  const srcTip = (x) => `${brief(x.repo)}\n${Object.entries(x.sources).filter(([, v]) => v.value > 0).map(([s, v]) => `${D.hot.sources[s]?.name ?? s} ${renderValue(v, num)}`).join(' · ')} · ${renderValue(x.posts, String)} 个帖子`;
   // 记录不满 7 天、近 7 天里有补录的日子（连着的写成区间），都写在图例右边；补录的口径放悬停说明
   const dayRange = (ds) => (ds.length > 1 && (Date.parse(ds.at(-1)) - Date.parse(ds[0])) / 864e5 === ds.length - 1 ? `${md(ds[0])}–${md(ds.at(-1))}` : ds.map(md).join('、'));
   const short = () => {
     const bf = D.hot?.backfilled ?? [];
-    const notes = [...(D.hot && !D.hot.complete ? [`记录不满 7 天（已记 ${D.hot.days} 天）`] : []), ...(bf.length ? [`其中 ${dayRange(bf)} 共 ${bf.length} 天是补录的`] : [])];
+    const notes = [...(D.hot && !D.hot.complete ? [`记录不满 7 天（已记 ${renderCount(D.hot.days)} 天）`] : []), ...(bf.length ? [`其中 ${dayRange(bf)} 共 ${renderCount(bf.length)} 天是补录的`] : [])];
     return notes.length ? `<span class="short"${bf.length ? ` title="${esc(D.hot.backfillNote)}"` : ''}>${notes.join(' · ')}</span>` : '';
   };
-  const hotTop = () => `<header class="ch"><div><span class="kk">TRENDING · 前 ${D.hot?.entries.length ?? 15}</span><h3>热点榜</h3></div><span class="nt"${D.hot ? ` title="${esc(Object.values(D.hot.sources).map((s) => `${s.name}：${s.status === 'ok' ? '已抓到' : s.status === 'off' ? '设置页里关掉了，沿用上次的帖子' : '这次没抓到，沿用上次的帖子'}`).join('；'))}"` : ''}>${stale(D.hot)}按讨论热度排 · 近 7 天</span></header>
+  const hotTop = () => `<header class="ch"><div><span class="kk">TRENDING · 前 ${renderCount(D.hot?.entries.length ?? 15)}</span><h3>热点榜</h3></div><span class="nt"${D.hot ? ` title="${esc(Object.values(D.hot.sources).map((s) => `${s.name}：${s.status === 'ok' ? '已抓到' : s.status === 'off' ? '设置页里关掉了，沿用上次的帖子' : '这次没抓到，沿用上次的帖子'}`).join('；'))}"` : ''}>${stale(D.hot)}按讨论热度排 · 近 7 天</span></header>
     <div class="sub"><span class="key"><svg viewBox="0 0 34 12" width="34" height="12" aria-hidden="true"><path d="M1,9L7,8L13,9L19,6L25,7L33,2" fill="none" stroke="${HOT}" stroke-width="1.5"/><circle cx="33" cy="2" r="1.8" fill="${HOT}"/></svg>近 7 天热度走势</span><span class="key"><b class="up">↑</b> 比昨天</span>${short()}</div>`;
   function hotRows() {
     if (!D.hot?.entries.length) return '<div class="none"><b>还没有热点榜数据</b>每天从 Hacker News、V2EX 找指向 GitHub 仓库的帖子，按点赞加评论算热度。</div>';
     const shown = D.hot.entries.filter((x) => hit(x.repo));
     if (!shown.length) return '<div class="none"><b>没有符合条件的项目</b></div>';
-    return `<div class="ls">${shown.map((x) => `<div class="tc-r" data-open="${esc(x.repo)}" data-from="hot" title="${esc(srcTip(x))}"><span class="n">${x.rank}</span>${AV(x.repo, 26)}<div class="m"><b>${esc(x.repo.split('/')[1])}</b><p>${esc(brief(x.repo))}</p></div>
-      ${spark(x.series)}<div class="h"><b>${num(x.heat)}</b>${change(x.change)}</div></div>`).join('')}</div>`;
+    return `<div class="ls">${shown.map((x) => `<div class="tc-r" data-open="${esc(x.repo)}" data-from="hot" title="${esc(srcTip(x))}"><span class="n">${renderValue(x.rank, String)}</span>${AV(x.repo, 26)}<div class="m"><b>${esc(x.repo.split('/')[1])}</b><p>${esc(brief(x.repo))}</p></div>
+      ${spark(x.series)}<div class="h"><b>${renderValue(x.heat, num)}</b>${change(x.change)}</div></div>`).join('')}</div>`;
   }
   function drawDuo() {
     $('duo').innerHTML = `<section class="col" id="sec-hist"><div class="top" id="hist-top">${histTop()}</div><div class="scroll">${histRows()}</div></section>
@@ -264,7 +266,7 @@
   const labelOf = (repo, src) => {
     if (src === 'pick') return `精选榜 · ${tag().name}`;
     const x = (src === 'hist' ? H : D.hot.entries).find((e) => e.repo === repo);
-    return `${src === 'hist' ? '历史榜' : '热点榜'} · No.${pad(x.rank)}`;
+    return `${src === 'hist' ? '历史榜' : '热点榜'} · No.${rankText(x.rank)}`;
   };
   function open(repo, src) {
     const v = D.views[repo] ?? {}, it = view(repo, v.run);

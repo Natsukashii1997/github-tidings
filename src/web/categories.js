@@ -50,7 +50,7 @@ function picksPart(dataDir, ctx, picks, have = knownProjects(dataDir)) {
       canEdit: board.canEdit,
       slots: SLOTS,
       tags: board.tags.map((t) => ({ id: t.id, name: t.name, color: t.color, note: t.note, manual: t.manual, cards: t.cards.map((c) => ({
-        slot: c.slot, repo: key({ id: c.projectId, repo: c.fullName }), projectId: c.projectId, total: c.total ?? have.get(c.projectId)?.total ?? null,
+        slot: c.slot, repo: key({ id: c.projectId, repo: c.fullName }), projectId: c.projectId, total: numeric(c.total ?? have.get(c.projectId)?.total, '暂缺'),
         pinned: c.pinned, up: c.up, down: c.down, mine: c.mine, ...(c.suggested ? { suggested: c.suggested } : {}),
       })) })),
     },
@@ -87,14 +87,14 @@ export function categoriesData(dataDir, ctx, picks) {
       // 一行一个来源（同一仓库或网站的 Skill 合成一行，skill 是安装量最高的那个，count 是个数）；类别取所在项目的第一个分类（配色和筛选用），还没归类或不在 GitHub 上的为 null。
       entries: hist.entries.map((e) => {
         const repo = e.repo ? key(skillRow(e)) : null;
-        return { rank: e.rank, skill: e.skill, count: e.count, mirrors: e.mirrors, source: e.source, repo, installs: e.installs, url: e.url, cat: repo ? projects[repo].cats[0] ?? null : null };
+        return { rank: present(e.rank), skill: e.skill, count: present(e.count), mirrors: present(e.mirrors), source: e.source, repo, installs: present(e.installs), url: e.url, cat: repo ? projects[repo].cats[0] ?? null : null };
       }),
     },
     hot: hot && {
       day: hot.day, days: hot.days, complete: hot.complete, backfilled: hot.backfilled, backfillNote: BACKFILL_NOTE, failure: hot.failure,
       sources: Object.fromEntries(Object.entries(hot.sources ?? {}).map(([s, x]) => [s, { name: HOT_SOURCES[s]?.name ?? s, status: x.status }])),
       // 近 7 天热度（从早到晚，那天没存快照为 null）、比前一天的涨跌、各来源的热度份额。
-      entries: hot.entries.map((e) => ({ rank: e.rank, repo: key(e), heat: e.heat, posts: e.posts, sources: e.sources, series: e.series.map((s) => s.heat), change: e.change && { delta: e.change.delta, ratio: e.change.ratio } })),
+      entries: hot.entries.map((e) => ({ rank: present(e.rank), repo: key(e), heat: present(e.heat), posts: present(e.posts), sources: Object.fromEntries(Object.entries(e.sources).map(([s, v]) => [s, present(v)])), series: e.series.map((s) => s.heat), change: e.change && { delta: present(e.change.delta), ratio: e.change.ratio == null ? null : present(e.change.ratio) } })),
     },
     projects: { ...projects, ...part.projects },
     views: { ...views, ...part.views },
@@ -124,7 +124,7 @@ function candidates(dataDir, picks, form) {
     byId.set(x.id, { projectId: x.id, fullName: x.fullName, ownerId: x.ownerId ?? null, total: x.total ?? null, inTags: inTags(x.id), description: x.description ?? null });
   }
   const items = [...byId.values()].sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.projectId - b.projectId).slice(0, CANDIDATES)
-    .map((c) => ({ ...c, line: shownGenerated(readProfile(dataDir, c.projectId))?.line ?? null }));
+    .map((c) => ({ ...c, total: numeric(c.total, '暂缺'), line: shownGenerated(readProfile(dataDir, c.projectId))?.line ?? null }));
   // 粘贴的地址：已在这个标签里的回 already；候选里也没有的回 missing。
   const same = (name) => repo && name.toLowerCase() === repo.toLowerCase();
   const already = tag.cards.find((c) => same(c.fullName))?.fullName ?? null;
@@ -150,7 +150,7 @@ async function lookup(ctx, picks, form) {
   ctx.fetched.set(x.id, x);
   if (tag.cards.some((c) => c.projectId === x.id)) return { already: x.fullName };
   const inTags = picks.board(null).tags.filter((t) => t.cards.some((c) => c.projectId === x.id)).length;
-  return { item: { projectId: x.id, fullName: x.fullName, ownerId: x.ownerId, total: x.total, inTags, description: x.description, line: null } };
+  return { item: { projectId: x.id, fullName: x.fullName, ownerId: x.ownerId, total: numeric(x.total, '暂缺'), inTags, description: x.description, line: null } };
 }
 
 export async function picksApi(dataDir, ctx, picks, op, form) {

@@ -198,7 +198,7 @@ test('嵌入的数据把 < 转义，项目文字里出现 </script> 也不会截
     generated: { materialHash: 'h', what: '会写 </script><b>的项目', problem: 'x', line: '一句话</script>', use: ['用途一', '用途二'], scene: ['场景一', '场景二'], tag: '语言运行时', type: '工具', conditions: [{ kind: '环境', text: '要 PHP', quote: 'PHP' }], skillPurposes: {} },
   });
   const { body, data } = await home(dir);
-  // 页面里的 </script> 只有真正的脚本标签：数据一段、外壳 sharks、shell，页面 bw、ho（#79）、home。
+  // 页面里的 </script> 只有真正的脚本标签：数据一段、外壳 sharks、shell，value、页面 bw、ho（#79）、home。
   assert.equal((body.match(/<\/script>/g) || []).length, 7);
   const p = data.projects['php/php-src'];
   assert.equal(p.what, '会写 </script><b>的项目');

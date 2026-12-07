@@ -68,6 +68,8 @@ test('项目详情栏实际渲染拒绝名次裸 0 或 undefined，缺失原因�
   assert.equal(plainRankText(value.present(4)), '4');
   assert.equal(starText(value.present(148000)), '★ 14.8万');
   assert.equal(totalText(value.present(148000)), '14.8万');
+  assert.equal(totalText(value.missing('暂缺')), '暂缺');
+  assert.equal(starText(value.missing('暂缺')), '暂缺');
   const missingTotal = { total: value.missing('暂缺') };
   fillMissingTotal(missingTotal, null);
   assert.equal(totalText(missingTotal.total), '暂缺');

@@ -3,7 +3,7 @@
 // 除 repoLookup 本身外全部走登录后的 HTTP。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { http, form, serve, testAccount, dataOf } from './helpers/web.js';
@@ -73,8 +73,8 @@ test('分类榜页面：导航可点；精选、历史、热点三块数据和�
 
     // 历史榜（Skill 安装量）：名次、Skill 名、个数、来源、安装量、skills.sh 地址、所在项目的第一个分类；网址来源的没有 repo
     // 同一来源合成一行：h/p1 的两个 Skill 是一行，取安装量最高的 skill-a，注明 2 个
-    assert.deepEqual(d.hist.entries[0], { rank: 1, skill: 'skill-a', count: 2, mirrors: 0, source: 'h/p1', repo: 'h/p1', installs: 4_000_000, url: 'https://skills.sh/h/p1', cat: 'Skill' });
-    assert.deepEqual(d.hist.entries.map((e) => [e.rank, e.skill, e.count, e.repo, e.cat]), [[1, 'skill-a', 2, 'h/p1', 'Skill'], [2, 'skill-c', 1, 'h/p9', null], [3, 'lark-x', 1, null, null], [4, 'skill-z', 1, 'z/unknown', 'Skill']]);
+    assert.deepEqual(d.hist.entries[0], { rank: { value: 1 }, skill: 'skill-a', count: { value: 2 }, mirrors: { value: 0 }, source: 'h/p1', repo: 'h/p1', installs: { value: 4_000_000 }, url: 'https://skills.sh/h/p1', cat: 'Skill' });
+    assert.deepEqual(d.hist.entries.map((e) => [e.rank.value, e.skill, e.count.value, e.repo, e.cat]), [[1, 'skill-a', 2, 'h/p1', 'Skill'], [2, 'skill-c', 1, 'h/p9', null], [3, 'lark-x', 1, null, null], [4, 'skill-z', 1, 'z/unknown', 'Skill']]);
     assert.match(d.hist.note, /skills\.sh/);
     // 不在候选池里的仓库：按名字从归类记录找到 id，读得到项目资料和分类
     assert.deepEqual([d.projects['z/unknown'].line, d.hist.entries[3].cat], ['没在候选池的一句话', 'Skill']);
@@ -83,7 +83,8 @@ test('分类榜页面：导航可点；精选、历史、热点三块数据和�
     assert.match(d.hot.backfillNote, /^补录：/);
     assert.deepEqual(d.hot.entries[0].series, [null, null, null, null, null, null, 120]);
     assert.equal(d.hot.entries[0].change, null);
-    assert.deepEqual(d.hot.entries[0].sources, { hn: 100, v2ex: 20 });
+    assert.deepEqual([d.hot.entries[0].rank, d.hot.entries[0].heat, d.hot.entries[0].posts], [{ value: 1 }, { value: 120 }, { value: 2 }]);
+    assert.deepEqual(d.hot.entries[0].sources, { hn: { value: 100 }, v2ex: { value: 20 } });
     assert.deepEqual(d.hot.sources, { hn: { name: 'Hacker News', status: 'ok' }, v2ex: { name: 'V2EX', status: 'failed' } });
 
     // 详情栏内容：有资料的带一句话和用途；没资料的不凑文字，只带 GitHub 描述；不在涨星榜上的总 Star 另给
@@ -134,6 +135,11 @@ test('精选接口权限：伙伴只能投票，换卡、恢复、改标签回 4
 
 test('所有者：换卡只换进本地有数据的项目（含粘贴的 GitHub 地址），换进来的标「手动」；恢复成按星数前 7；改标签清单', async () => {
   const dir = await seed();
+  const hotPath = 'snapshots/hot/2026-11-03.json';
+  const hot = JSON.parse(readFileSync(join(dir, hotPath), 'utf8'));
+  // 只给本测试加一条热点榜项目：knownProjects 会收录有 id 的热点项目，即使它没有总 Star。
+  hot.entries.push({ rank: 3, repo: 'm/no-total', id: 901, ownerId: 901, description: 'without total', total: null, heat: 1, sources: { hn: 1, v2ex: 0 }, posts: 1, aliases: ['m/no-total'] });
+  put(dir, hotPath, hot);
   const site = await asOwner(await serve(dir), dir);
   try {
     let d = dataOf((await site.get('')).body);
@@ -147,6 +153,10 @@ test('所有者：换卡只换进本地有数据的项目（含粘贴的 GitHub 
     assert.ok(!c.items.some((x) => x.fullName === 'h/p1'));
     c = (await api(site, 'candidates', { tag: agent, q: 'https://github.com/c/extra/tree/main' })).json;
     assert.deepEqual([c.items.map((x) => x.fullName), c.missing, c.already], [['c/extra'], null, null]);
+    assert.deepEqual(c.items[0].total, { value: 5_000 });
+    c = (await api(site, 'candidates', { tag: agent, q: 'm/no-total' })).json;
+    assert.deepEqual(c.items.map((x) => x.fullName), ['m/no-total']);
+    assert.deepEqual(c.items[0].total, { missing: '暂缺' });
     c = (await api(site, 'candidates', { tag: agent, q: 'https://github.com/no/where' })).json;
     assert.deepEqual([c.items, c.missing], [[], 'no/where']);
     c = (await api(site, 'candidates', { tag: agent, q: 'github.com/h/p3' })).json;
@@ -155,7 +165,7 @@ test('所有者：换卡只换进本地有数据的项目（含粘贴的 GitHub 
     // 换卡：名字和总 Star 取本地数据；回新的名单和卡片内容
     const r = await api(site, 'swap', { tag: agent, slot: 2, project: 700 });
     assert.equal(r.status, 200);
-    assert.deepEqual(tagOf(r.json, AGENT).cards[1], { slot: 2, repo: 'c/extra', projectId: 700, total: 5_000, pinned: true, up: 0, down: 0, mine: 0 });
+    assert.deepEqual(tagOf(r.json, AGENT).cards[1], { slot: 2, repo: 'c/extra', projectId: 700, total: { value: 5_000 }, pinned: true, up: 0, down: 0, mine: 0 });
     assert.equal(tagOf(r.json, AGENT).manual, 1);
     assert.equal(r.json.projects['c/extra'].ghDesc, 'extra one');
     // 本地没有的项目、已在这一类里的、位置不对的：拒绝
@@ -206,11 +216,11 @@ test('所有者换卡：粘贴的地址本地没有时联网查一次 GitHub，�
     // 先是 missing，再联网查：回一行候选（名字、总 Star、作者 id 取 GitHub）
     assert.equal((await api(site, 'candidates', { tag: agent, q: 'https://github.com/fresh/one' })).json.missing, 'fresh/one');
     const r = await api(site, 'lookup', { tag: agent, q: 'https://github.com/fresh/one' });
-    assert.deepEqual(r.json.item, { projectId: 5000, fullName: 'Fresh/One', ownerId: 55, total: 1234, inTags: 0, description: 'fresh', line: null });
+    assert.deepEqual(r.json.item, { projectId: 5000, fullName: 'Fresh/One', ownerId: 55, total: { value: 1234 }, inTags: 0, description: 'fresh', line: null });
     assert.deepEqual(asked, ['fresh/one']);
     const sw = await api(site, 'swap', { tag: agent, slot: 2, project: 5000 });
     assert.equal(sw.status, 200);
-    assert.deepEqual(tagOf(sw.json, AGENT).cards[1], { slot: 2, repo: 'Fresh/One', projectId: 5000, total: 1234, pinned: true, up: 0, down: 0, mine: 0 });
+    assert.deepEqual(tagOf(sw.json, AGENT).cards[1], { slot: 2, repo: 'Fresh/One', projectId: 5000, total: { value: 1234 }, pinned: true, up: 0, down: 0, mine: 0 });
 
     // 已在这一类里的回 already；查不到 404；GitHub 出错 502；认不出地址 400
     assert.deepEqual((await api(site, 'lookup', { tag: agent, q: 'h/p3' })).json, { already: 'h/p3' });

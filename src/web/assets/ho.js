@@ -142,7 +142,7 @@ window.HO = (() => {
     const ok = await copyText(fetchText(body));
     if (!ok) return failed(fetchText(body));
     if (btn) { const t = btn.textContent; btn.textContent = '已复制 ✓'; setTimeout(() => { btn.textContent = t; }, 1400); }
-    toast(`已复制对比研究交接（${items.length} 个），粘贴给你的 AI`);
+    toast(`已复制对比研究交接（${BW.countText(items.length)} 个），粘贴给你的 AI`);
   }
 
   // ── 快捷「交给 AI ▾」──

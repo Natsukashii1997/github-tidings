@@ -19,6 +19,7 @@ window.BW = (() => {
   const gainText = (input) => renderValue(input, (n) => `+${num(n)}`);
   const starText = (input) => renderValue(input, (n) => `★ ${wan(n)}`);
   const totalText = (input) => renderValue(input, wan);
+  const countText = (value) => renderValue(present(value), String);
   const fillMissingTotal = (it, fallback) => {
     if (isMissing(it.total) && fallback != null) it.total = fallback;
     return it;
@@ -30,13 +31,13 @@ window.BW = (() => {
   // 状态标签：每项最多一个，蝉联第 1 > 首次上榜 > 飙升 > 在榜 N 期。名次历史从 10/23 才开始记，“首次上榜”现在等于上一期不在前 20。
   // streak 是服务端给的连续期数 { kind: 'first' | 'top', n }（N≥2 才有）。
   function status(e) {
-    if (e.streak?.kind === 'first') return { kind: 'crown', text: `蝉联第一 ${e.streak.n} 期` };
+    if (e.streak?.kind === 'first') return { kind: 'crown', text: `蝉联第一 ${countText(e.streak.n)} 期` };
     if (e.mv?.kind === 'new') return { kind: 'new', text: '首次上榜' };
-    if (e.mv?.kind === 'up' && e.mv.n >= 5) return { kind: 'rise', text: `飙升 ${e.mv.n} 名` };
-    if (e.streak) return { kind: 'stay', text: `在榜 ${e.streak.n} 期` };
+    if (e.mv?.kind === 'up' && e.mv.n >= 5) return { kind: 'rise', text: `飙升 ${countText(e.mv.n)} 名` };
+    if (e.streak) return { kind: 'stay', text: `在榜 ${countText(e.streak.n)} 期` };
     return null;
   }
-  const move = (mv) => (!mv ? { c: '', t: '' } : mv.kind === 'up' ? { c: 'up', t: `▲${mv.n}` } : mv.kind === 'down' ? { c: 'down', t: `▼${mv.n}` } : mv.kind === 'new' ? { c: 'new', t: 'NEW' } : { c: 'flat', t: '–' });
+  const move = (mv) => (!mv ? { c: '', t: '' } : mv.kind === 'up' ? { c: 'up', t: `▲${countText(mv.n)}` } : mv.kind === 'down' ? { c: 'down', t: `▼${countText(mv.n)}` } : mv.kind === 'new' ? { c: 'new', t: 'NEW' } : { c: 'flat', t: '–' });
   const st = (it) => (it.st ? `<span class="tag st-${it.st.kind}">${esc(it.st.text)}</span>` : '');
   const say = (it) => (it.tag ? `<span class="tag t-say">${esc(it.tag)}</span>` : '');
   const def = (it) => (it.type ? `<span class="tag t-def" data-type="${esc(it.type)}">${esc(it.type)}</span>` : '');
@@ -106,7 +107,7 @@ window.BW = (() => {
   }
   // decKey：详情栏只读块显示哪一条收藏的理由（收藏页从 Skill 卡打开时是那个 Skill），默认整个项目。
   function drawer(it, { cur, w, home, page, decKey } = {}) {
-    const skills = it.skills.length ? `<div class="dw-sec"><h4>包含 Skill · ${it.skills.length}</h4><div class="dw-sk">${it.skills.map((s) => `<div id="skill-${esc(s.path)}"><div><code>${esc(s.name)}</code><span>${esc(s.desc)}</span></div><div class="acts"><button class="star" data-star="${esc(it.repo)}" data-skill="${esc(s.path)}" aria-label="收藏这个 Skill"></button><button class="btn sm" data-hopanel="${esc(it.repo)}" data-skill="${esc(s.path)}"${noCopy(it)}>交给 AI</button></div></div>`).join('')}</div>${page?.skillsTruncated ? '<p class="dw-note">仓库太大，可能没显示全部 Skill。</p>' : ''}</div>` : '';
+    const skills = it.skills.length ? `<div class="dw-sec"><h4>包含 Skill · ${countText(it.skills.length)}</h4><div class="dw-sk">${it.skills.map((s) => `<div id="skill-${esc(s.path)}"><div><code>${esc(s.name)}</code><span>${esc(s.desc)}</span></div><div class="acts"><button class="star" data-star="${esc(it.repo)}" data-skill="${esc(s.path)}" aria-label="收藏这个 Skill"></button><button class="btn sm" data-hopanel="${esc(it.repo)}" data-skill="${esc(s.path)}"${noCopy(it)}>交给 AI</button></div></div>`).join('')}</div>${page?.skillsTruncated ? '<p class="dw-note">仓库太大，可能没显示全部 Skill。</p>' : ''}</div>` : '';
     const mt = it.maint;
     return `<div class="dw-body">
     <div class="dw-top">${cur ? `<span>No.${rankText(cur.rank)}${cur.tie ? '（并列）' : ''} · ${esc(D.windows[cur.w].label)}</span><span class="mv ${cur.mv.c}">${esc(cur.mv.t)}</span>${st(cur)}` : '<span>项目页</span>'}${page?.top ? dataDay(page.top) : ''}${home ? '<button class="x" data-close aria-label="关闭">✕</button>' : ''}</div>
@@ -172,5 +173,5 @@ window.BW = (() => {
   // 头像读不到时藏起来，留灰底
   document.addEventListener('error', (e) => { if (e.target instanceof HTMLImageElement && e.target.classList.contains('av')) e.target.removeAttribute('src'); }, true);
 
-  return { D, esc, num, wan, k, md, pad, PER, bars, chart, st, say, def, status, move, view, item, gen, noCopy, drawer, act, syncStars, toast, rankText, plainRankText, numberText, gainText, starText, totalText, fillMissingTotal, isMissing };
+  return { D, esc, num, wan, k, md, pad, PER, bars, chart, st, say, def, status, move, view, item, gen, noCopy, drawer, act, syncStars, toast, rankText, plainRankText, numberText, gainText, starText, totalText, countText, fillMissingTotal, isMissing };
 })();
