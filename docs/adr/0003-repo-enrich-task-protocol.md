@@ -1,6 +1,6 @@
 # ADR 0003：补全任务协议
 
-状态：**草案，待所有者或 ChatGPT 评审（#76）**
+状态：**已通过 ChatGPT 工程审查（PR #120，2026-12-07，5 轮）；作为 P0-03 的实施依据**
 
 ## 背景与范围
 
@@ -104,7 +104,7 @@ PRD 7.4 已定：与每日更新解耦；Mac 每 15 分钟巡检；09:00–23:45
 
 若事务状态读取失败、ROLLBACK 失败或任务行读不出/状态不符合上述两种结果，必须 fail-stop：向 stderr 和服务器日志写一行错误，然后立即 `process.exit(非零)`；不调用 `db.close()`，也不主动释放索引锁。进程退出时由内核关闭数据库和索引锁的文件描述符；WAL 中没有提交帧的事务不会因此变成已提交。Mac 将该次 SSH 调用视为失败，下次用原 token 重放或等待超时回收。
 
-强制语句生命周期规则：`enrich-complete` 只使用会立即执行完毕的 `exec`、`run`、`get`、`all`；不得使用 `iterate()` 迭代器或 `SQLTagStore`。即使实现违反此约束，fail-stop 也不依赖语句是否结束：DatabaseSync.close() 返回成功或 `db.isOpen === false` 都不代表连接已实际销毁；完成回写路径不得依赖 `close()` 结束事务，状态无法确认时一律 fail-stop 退出进程。
+强制语句生命周期规则：`enrich-complete` 只使用会立即执行完毕的 `exec`、`run`、`get`、`all`；不得使用 `iterate()` 迭代器或 `SQLTagStore`。即使实现违反此约束，fail-stop 也不依赖语句是否结束：DatabaseSync.close() 返回成功或 `db.isOpen === false` 都不代表连接已实际销毁；完成回写路径不得依赖 `close()` 结束事务，状态无法确认时一律 fail-stop 退出进程。fail-stop 前的错误记录必须用同步写入（如 `fs.writeSync` 写 stderr 和服务器日志文件），因为 `process.exit()` 会截断尚未完成的异步输出；日志写没写成功都不影响退出，也不作为事务已回滚的依据。
 
 已确认回滚时，任务仍为 processing 且原 token 不变；已发布的 delta 版本保留，因为结果来自当时有效 token。同 token 重放按 `repo_id` 覆盖同一结果，再完成收藏迁移和任务提交；如果确认任务已提交，则按 completed 与 `result_hash` 返回幂等成功，不重复迁移收藏。COMMIT 错误、重试次数及最终确认状态都写入服务器日志，不记录敏感响应内容。
 
@@ -116,7 +116,7 @@ PRD 7.4 已定：与每日更新解耦；Mac 每 15 分钟巡检；09:00–23:45
 
 **Mac 本机锁使用内核锁。** 每日更新和巡检工作进程在启动后的第一步，分别打开 `data/update.lock` 或 `data/enrich.lock`：`const fd = fs.openSync(lockPath, 'a')`。随后同步调用 `/usr/bin/lockf` 的文件描述符模式：`spawnSync('/usr/bin/lockf', ['-s', '-t', '0', '3'], { stdio: ['ignore', 'ignore', 'inherit', fd] })`。第三个子进程描述符 3 指向 Node 打开的同一文件描述；lockf 成功加锁后立即退出并返回 0，持有锁的是 Node 仍打开的 fd，直到该 Node 进程退出或崩溃（包括 `kill -9`）才由内核释放。返回 75 表示锁被占用：每日更新进程写未启动诊断至 `data/update-state.json` 并退出；巡检进程跳过本轮并写诊断到 `data/enrich-state.json`。Node 工作进程全程不关闭该 fd，也不主动传给后续子进程。每日更新步骤使用 `spawnSync` 启动的子进程默认不继承此 fd；它们不单独持锁，但每日更新父进程会等待各步骤结束，因此锁持续覆盖整轮每日更新。服务器端 `data/server-data-write.lock` 仍使用独立服务器锁方案。
 
-巡检处理最多 10 条到期任务（单轮上限是待评审的实现建议）。流程为：读取 Mac `data/remote.json`；无远端配置时记录诊断并返回；有配置时，经 SSH 回收超时任务并领取；逐条以 GitHub 官方 API 查询，再经 SSH 回写；最后写本机 `data/enrich-state.json`。每次 15 分钟叫醒都能独立启动新的短时巡检入口，不等待脱离运行的每日更新结束。
+巡检处理最多 10 条到期任务（单轮上限 10 条，P0-03 上线后按实际耗时观测调整）。流程为：读取 Mac `data/remote.json`；无远端配置时记录诊断并返回；有配置时，经 SSH 回收超时任务并领取；逐条以 GitHub 官方 API 查询，再经 SSH 回写；最后写本机 `data/enrich-state.json`。每次 15 分钟叫醒都能独立启动新的短时巡检入口，不等待脱离运行的每日更新结束。
 
 **独立错误边界（GT76-P1-06）：** 整次巡检包在 catch 边界内。SSH 不通或巡检发生任何未处理异常时，只写 `data/enrich-state.json` 的当前时间和错误摘要；不写远端任务状态、不分类为 `not_found`、不向叫醒入口抛出。叫醒入口随后仍判断每日更新时间并在到点时启动每日更新。下一次叫醒继续尝试巡检。只有 SSH 成功领取后 GitHub 明确返回 404，才归 `not_found`。
 
@@ -186,6 +186,7 @@ Mac 本机的业务数据写入集合不相交：每日更新写每日数据及�
 | Mac 在线 | 有榜外仓库 pending，Mac 已配置 remote | 叫醒一次并成功调用 GitHub | claim token 与任务同返；完成后任务、增量索引和所有关联收藏都更新 | `test/enrich/online.test.js` |
 | 每日更新进行中 | 每日更新子进程持有 `data/update.lock`；服务器有 pending 任务 | 再触发一次短时叫醒入口 | 叫醒进程不受更新子进程阻塞，巡检取得 `data/enrich.lock` 并领取、处理、完成任务；不会再起第二个每日更新进程 | `test/enrich/during-update.test.js` |
 | 本机内核锁与每日更新超时 | 两个独立 Node 进程同时请求同一把 fd 锁；另有每日更新从 `update-state.json` 开始时间计算已运行超过 6 小时 | (1) 两个 Node 同时取锁；(2) kill -9 持锁 Node 后重试；(3) 另测 lockf 子进程退出或被杀；(4) 每日更新持锁时再次叫醒；最后运行 `bin/health.js` | (1) 仅一个 Node 成功，另一个以 75 退出且不影响持有者；(2) 内核立即释放锁，下一进程可取得；(3) 已取得锁的 Node 继续持锁；(4) 不启动第二个每日更新；超过 6 小时的每日更新由健康检查报告 | `test/enrich/lock.test.js` |
+| 服务器进程链持锁 | 按最终部署方式经 `runuser`、`flock` 包装启动 Node 执行 enrich-complete | 在 Node 持有服务器索引锁时 fail-stop 退出；另测包装层正常退出 | 退出前其他进程拿不到索引锁；Node 退出后锁释放，不出现提前释放 | `test/enrich/server-lock-chain.test.js` |
 | Mac 离线 | SSH 连接失败；每日更新设置已到点且当天未跑 | 运行叫醒入口 | 只记 `enrich-state.json` 时间/错误摘要；远端任务不变、不报 not_found；每日更新时间判断仍执行并启动脱离子进程 | `test/enrich/offline.test.js` |
 | Mac 重启及旧执行器迟到 | Mac-1 的任务 processing 超过 30 分钟；服务器已回收并由 Mac-2 以新 token 重新领取 | 先后提交 Mac-1 的 enrich-complete 和 enrich-fail，再由 Mac-2 正常提交 | 两个旧请求均返回“过期回写”，不改状态/索引/收藏；Mac-2 仍可完成任务 | `test/enrich/fencing.test.js` |
 | 请求重复及收藏持久化 | 两个账号收藏同一榜外仓库；已有同对象 pending、processing 或 failed_retryable；也有 completed 任务 | 重复收藏、重复建任务；完成后重复提交相同完成回写，再提交不同内容 | 每账号一条 favorite_pending，共享一个任务；完成迁移到 favorites；同 token/repo_id/结果返回幂等成功，不同内容冲突；其它状态/token 不匹配返回过期回写 | `test/enrich/idempotency.test.js` |
@@ -222,4 +223,4 @@ PRD 未规定具体 SQLite 列名和索引、SSH 子命令/载荷、退避后两
 
 ## 决策记录
 
-本记录为 #76 实施规格草案，未获所有者或 ChatGPT 评审前不作为已定实现接口。
+本规格经 ChatGPT 工程审查 5 轮通过（PR #120，2026-12-07，受审版本 25aebf1），作为 P0-03 的实施依据；P0-03 须落实独立短命进程、本机与服务器锁的生命周期、fail-stop 约束，不得自行简化。服务器 `flock` 可用性与 `tidings` 锁文件权限仍待 P0-03 前核实。
