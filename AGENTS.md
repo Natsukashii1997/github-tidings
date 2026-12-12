@@ -12,7 +12,7 @@
 
 ```sh
 npm test                                  # 全量测试（CI 也跑这一条）
-git config core.hooksPath scripts/hooks   # 装提交、推送前的必经检查（每个克隆、每台电脑各一次；不用 --no-verify 绕过）
+git config core.hooksPath scripts/hooks   # 装提交、推送前的必经检查（每个克隆、每台电脑各一次；不用 --no-verify 绕过）；钩子只转发到 agent-kit 共用实现，本机先在 agent-kit 跑 node tools/install.mjs --apply，本仓库设置在 scripts/hooks.json
 ```
 
 ## AI 接入

@@ -1,0 +1,11 @@
+{
+  "说明": [
+    "推送前检查的实现在 agent-kit git-hooks/（写法见那里的 config.mjs），本仓库只写和默认值不同的地方（2026-12-12 迁移，#125）。",
+    "推送前跑 npm test（全量，和 CI 同一条），和迁移前的 pre-push 一样。",
+    "通用规则检查只开规则文件的篇幅上限和新规则准入两条（同 digiworld、niuma-home，2026-12-12），别的关着：迁移前本仓库没装规则检查，这次只换写法，不顺手加检查。"
+  ],
+  "prePushTests": "npm test",
+  "checkRules": {
+    "off": ["listen", "deps", "time", "origin", "optvar", "lessons", "bigchange", "desktop", "untested"]
+  }
+}
