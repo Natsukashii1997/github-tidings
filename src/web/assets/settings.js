@@ -2,6 +2,7 @@
 // 存成功才算数，失败就退回原来的值并提示原因。伙伴（不是所有者）看得到，控件都是灰的。
 (() => {
   const D = JSON.parse(document.getElementById('gc-data').textContent);
+  const countText = (value) => TidingsValue.render(TidingsValue.present(value), String);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const md = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
@@ -23,8 +24,8 @@
   const inUse = () => D.sources.filter((s) => s.fixed || S.sources[s.key]).length;
   function mast() {
     const r = D.run;
-    const last = !r ? ['—', ''] : r.running ? [when(r.startedAt), '<small>正在更新</small>'] : [when(r.startedAt), r.failed.length ? `<small class="bad">失败 ${r.failed.length} 步</small>` : '<small class="ok">全部成功</small>'];
-    const tick = [['上次更新', ...last], ['下次更新', S.daily.on ? `${D.next.today ? '今天' : '明天'} ${D.next.at}` : '已关掉', ''], ['数据源', inUse(), `<small>/ ${D.sources.length} 在用</small>`]];
+    const last = !r ? ['—', ''] : r.running ? [when(r.startedAt), '<small>正在更新</small>'] : [when(r.startedAt), r.failed.length ? `<small class="bad">失败 ${countText(r.failed.length)} 步</small>` : '<small class="ok">全部成功</small>'];
+    const tick = [['上次更新', ...last], ['下次更新', S.daily.on ? `${D.next.today ? '今天' : '明天'} ${D.next.at}` : '已关掉', ''], ['数据源', countText(inUse()), `<small>/ ${countText(D.sources.length)} 在用</small>`]];
     $('mast').innerHTML = `<div><div class="kick"><span>数据源 · 定时 · AI 接入</span></div><h1><span class="tt"><span class="ghost" aria-hidden="true">Settings</span><b>设置</b></span></h1></div>
       <div class="tick">${tick.map(([k, v, s]) => `<div><div class="k">${k}</div><div class="v">${v}${s}</div></div>`).join('')}</div><div class="band"></div>`;
   }
@@ -99,7 +100,7 @@
   function body() {
     const steps = '出榜 → 全站 Star 前 100 → 历史榜 → 热点榜 → 精选榜 → 补资料 → 归类 → 周报，共 8 步，一步失败照样跑后面的';
     const cards = [
-      ['s-src', '数据源', `${inUse()}/${D.sources.length}`, `数据源 <small>每天跟着每日更新一起抓；关掉的来源不再抓，网站上用到它的部分沿用最后一次的数据</small>`, D.sources.map(sourceRow).join('')],
+      ['s-src', '数据源', `${countText(inUse())}/${countText(D.sources.length)}`, `数据源 <small>每天跟着每日更新一起抓；关掉的来源不再抓，网站上用到它的部分沿用最后一次的数据</small>`, D.sources.map(sourceRow).join('')],
       ['s-time', '定时与推送', '2', '定时与推送 <small>每日更新是本机 launchd 任务；周报推送由猛鬼兽按这里的设置发</small>', [
         row(`<span class="sdot${S.daily.on ? '' : ' off'}"></span>每日更新`, `${steps}。<br>GitHub 统计日按美国太平洋时间，北京 16:00 才结束（夏令时 15:00），事件文件还要晚约 1 小时，所以不能早于 ${D.earliest}；按 15 分钟一档。到点时电脑睡着的，醒来后补跑。<span class="err" id="at-err"></span>${migNote('daily.at')}`,
           `每天<input class="sin" id="daily-at" aria-label="每日更新时间" type="time" value="${S.daily.at}" min="${D.earliest}" step="900"${lock}>${sw('daily.on', '每日更新', S.daily.on, lock)}`),
@@ -111,9 +112,9 @@
         row('默认执行方', '只用一家时，那家用不了这一步就报错、不换另一家；「接力」时 Codex 失败那次改用 Claude，一次更新里连续失败 3 次剩下的都交给 Claude。下次运行起生效，正在跑的按原来的跑完', agentSegs()),
         ...Object.keys(A.names).map(agentRow),
       ].join('')],
-      ['s-aifx', 'AI 功能', String(A.features.length), 'AI 功能 <small>每个用到 AI 的功能：谁做、读什么、写到哪</small>', A.features.map(featureRow).join('')],
-      ['s-open', '对外开放', String(A.openings.length), '对外开放 <small>外部 AI 连进来读写这里的数据</small>', A.openings.map(openRow).join('')],
-      ['s-data', '数据对象', String(A.dataObjects.length), '数据对象 <small>只展示或采集的 AI 数据</small>', A.dataObjects.length
+      ['s-aifx', 'AI 功能', countText(A.features.length), 'AI 功能 <small>每个用到 AI 的功能：谁做、读什么、写到哪</small>', A.features.map(featureRow).join('')],
+      ['s-open', '对外开放', countText(A.openings.length), '对外开放 <small>外部 AI 连进来读写这里的数据</small>', A.openings.map(openRow).join('')],
+      ['s-data', '数据对象', countText(A.dataObjects.length), '数据对象 <small>只展示或采集的 AI 数据</small>', A.dataObjects.length
         ? A.dataObjects.map((d) => row(esc(d.name), esc(d.from), '')).join('')
         : row('<span class="sdot off"></span>无', '本应用不展示、不采集 AI 自己的数据（如用量）。', '')],
       ['s-acc', '账号与访问', '', '账号与访问', [

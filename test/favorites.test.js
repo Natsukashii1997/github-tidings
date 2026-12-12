@@ -249,7 +249,7 @@ test('我的收藏按类别分组（#22 收藏架）：项目归第一个分类�
     const kit = d.projects['acme/agent-kit'];
     assert.deepEqual([kit.tag, kit.type, kit.use, kit.scene], ['智能体工具', 'Skill', ['读 PDF'], ['整理资料']]);
     assert.deepEqual([d.projects['acme/flow'].line, d.projects['acme/flow'].tag, d.projects['acme/flow'].type], [null, null, null]);
-    assert.deepEqual([d.views['acme/tiny'].win, d.views['acme/tiny'].ranks.map((r) => r.rank)], ['d1', [1]]);
+    assert.deepEqual([d.views['acme/tiny'].win, d.views['acme/tiny'].ranks.map((r) => r.rank.value)], ['d1', [1]]);
     assert.deepEqual([d.views['acme/agent-kit'].win, d.views['acme/agent-kit'].ranks], [null, []]);
     // Skill 从仓库删掉：照样在「Skill」组，标成已不在仓库。
     profile.material.skills = profile.material.skills.filter((s) => s.path !== 'skills/pdf');

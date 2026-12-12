@@ -6,7 +6,7 @@
 // 丝带就是「已收藏」：点它取消（真写进账号，走 bw.js 的收藏），丝带变灰缩短、卡片变淡；再点恢复（恢复后是一条新收藏，决策回到默认）。
 // 点卡片在本页右侧打开这个项目的详情栏（bw.js 的 drawer，和首页、项目页同一份内容），顶行换成这条收藏的状态；Skill 卡打开后滚到那一条。顶栏搜索只过滤本页。
 (() => {
-  const { D, esc, view, drawer, act, syncStars, noCopy } = BW;
+  const { D, esc, view, drawer, act, syncStars, noCopy, countText } = BW;
   const { ST, ST_ORDER } = HO;
   // 类别色（同定稿原型）：丝带取项目的第一个分类，Skill 收藏也取所属项目的；还没归类的用灰。
   const CC = { 'Agent／MCP': '#0969da', Skill: '#8250df', 'AI 应用工具': '#bf3989', '开发者工具与基础设施': '#1a7f37', '开发框架与组件库': '#0f8f8a', '工作流自动化': '#bc4c00', '知识管理与办公效率': '#9a6700', '数据库与数据工具': '#3a43b8', 其他: '#8c959f' };
@@ -25,7 +25,7 @@
   function mast() {
     const nP = items.filter((x) => !x.skill).length;
     $('mast').innerHTML = `<div><div class="kick"><span>个人收藏 · 本地储存</span></div><h1><span class="tt"><span class="ghost" aria-hidden="true">Clippings</span><b>收藏</b></span></h1></div>
-    <div class="tick">${[['项目', nP, '个'], ['Skill', items.length - nP, '个'], ['待研究', items.filter((x) => x.status === 'res').length, '个']].map(([k, v, u]) => `<div><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('')}</div><div class="band"></div>`;
+    <div class="tick">${[['项目', nP, '个'], ['Skill', items.length - nP, '个'], ['待研究', items.filter((x) => x.status === 'res').length, '个']].map(([k, v, u]) => `<div><div class="k">${k}</div><div class="v">${countText(v)}<small>${u}</small></div></div>`).join('')}</div><div class="band"></div>`;
   }
 
   const avatar = (p) => (p.ownerId ? `https://avatars.githubusercontent.com/u/${p.ownerId}?s=64&v=4` : `https://github.com/${p.repo.split('/')[0]}.png?size=64`);
@@ -46,14 +46,14 @@
   function pile(name, done) {
     if (!done.length) return '';
     if (unfold.has(name)) return done.map(card).join('') + `<button class="f-pile sm" data-fold="${esc(name)}">收起已决定 ▴</button>`;
-    return `<button class="f-pile" data-fold="${esc(name)}"><span class="faces">${done.slice(0, 4).map((x) => `<img src="${esc(avatar(x.p))}" alt="">`).join('')}</span><b>已决定 ${done.length} 个</b><span>${[...new Set(done.map((x) => ST[x.status]))].join('、')} · 展开 ▾</span></button>`;
+    return `<button class="f-pile" data-fold="${esc(name)}"><span class="faces">${done.slice(0, 4).map((x) => `<img src="${esc(avatar(x.p))}" alt="">`).join('')}</span><b>已决定 ${countText(done.length)} 个</b><span>${[...new Set(done.map((x) => ST[x.status]))].join('、')} · 展开 ▾</span></button>`;
   }
 
   // 搜索：项目名、作者、Skill 名、一句话或 Skill 说明、分类、说明标签、定义标签、主要用途、使用场景、收藏理由、下一步
   const hay = (x) => [x.repo, x.skill?.name, x.line, x.shelf, ...x.p.cats, x.p.tag, x.p.type, ...(x.p.use ?? []), ...(x.p.scene ?? []), x.reason, x.next].filter(Boolean).join(' ').toLowerCase();
   function filterBar() {
     const n = (s) => items.filter((x) => s === 'all' || x.status === s).length;
-    return `<div class="f-filter"><div class="segs" role="tablist" aria-label="按决策状态筛选">${['all', ...ST_ORDER].map((s) => `<button role="tab" data-filter="${s}" aria-selected="${filter === s}">${s === 'all' ? '全部' : ST[s]}<b>${n(s)}</b></button>`).join('')}</div>
+    return `<div class="f-filter"><div class="segs" role="tablist" aria-label="按决策状态筛选">${['all', ...ST_ORDER].map((s) => `<button role="tab" data-filter="${s}" aria-selected="${filter === s}">${s === 'all' ? '全部' : ST[s]}<b>${countText(n(s))}</b></button>`).join('')}</div>
       <button class="btn f-pmode" data-picking aria-pressed="${picking}">${picking ? '退出勾选' : '勾选对比'}</button></div>`;
   }
   // 定向对比（PRD P0-05）：勾 2–4 张卡，围绕"我的需求"生成对比研究交接；条固定在页面底部。
@@ -61,7 +61,7 @@
     const n = picks.size;
     if (!picking) return '';
     if (!n) return '<div class="f-cmp"><span>勾选 2–4 张卡片，可以生成一段围绕你需求的对比研究交接。</span><button class="btn" data-picking>退出</button></div>';
-    return `<div class="f-cmp" role="region" aria-label="对比研究"><b>已选 ${n} 个</b>${n < 2 ? '<span class="dim">再选 1 个就能对比</span>' : n > 4 ? '<span class="warn">最多 4 个</span>' : ''}
+    return `<div class="f-cmp" role="region" aria-label="对比研究"><b>已选 ${countText(n)} 个</b>${n < 2 ? '<span class="dim">再选 1 个就能对比</span>' : n > 4 ? '<span class="warn">最多 4 个</span>' : ''}
       <input id="f-need" class="f-in" maxlength="500" placeholder="我的需求，例：多 Agent 跨会话交接要可恢复" value="${esc(need)}" aria-label="我的需求">
       <button class="btn pri" data-cmp ${n < 2 || n > 4 ? 'disabled' : ''}>复制对比研究交接</button><button class="btn" data-clearpicks>清空</button></div>`;
   }
@@ -73,11 +73,11 @@
     const shelf = ([g, xs], i) => {
       const fold = filter === 'all';
       const live = fold ? xs.filter((x) => !decided(x)) : xs, done = fold ? xs.filter(decided) : [];
-      return `<section class="shelf" id="g-${i}"><h3>${esc(g)}<small>${xs.length}</small></h3><div class="shrow">${live.map(card).join('')}${pile(g, done)}</div></section>`;
+      return `<section class="shelf" id="g-${i}"><h3>${esc(g)}<small>${countText(xs.length)}</small></h3><div class="shrow">${live.map(card).join('')}${pile(g, done)}</div></section>`;
     };
-    $('shelf').innerHTML = !items.length ? '<div class="empty"><b>还没有收藏</b>在涨星榜或项目详情里点 ☆，收藏项目或单个 Skill，就会收在这里。<p><a class="btn" href="/stars">去看涨星榜</a></p></div>'
+    $('shelf').innerHTML = !items.length ? '<div class="empty"><b>还没有收藏</b>在涨星榜或项目页里点 ☆，收藏项目或单个 Skill，就会收在这里。<p><a class="btn" href="/stars">去看涨星榜</a></p></div>'
       : `${filterBar()}${!shown.length ? `<div class="empty"><b>没有符合条件的收藏</b>${q ? '换个关键词试试。' : '这个状态下还没有收藏。'}</div>`
-        : `<div class="fcx"><aside class="idx" aria-label="类别"><span class="ih">类别</span><a href="#" data-jump="">全部<b>${shown.length}</b></a>${groups.map(([g, xs], i) => `<a href="#g-${i}" data-jump="${i}">${esc(g)}<b>${xs.length}</b></a>`).join('')}</aside>
+        : `<div class="fcx"><aside class="idx" aria-label="类别"><span class="ih">类别</span><a href="#" data-jump="">全部<b>${countText(shown.length)}</b></a>${groups.map(([g, xs], i) => `<a href="#g-${i}" data-jump="${i}">${esc(g)}<b>${countText(xs.length)}</b></a>`).join('')}</aside>
           <div class="shelves">${groups.map(shelf).join('')}</div></div>`}${cmpBar()}`;
     syncStars($('shelf'));
     spy();
@@ -114,7 +114,7 @@
   }
   function open(repo, skill, key) {
     const v = D.views[repo], it = view(repo, v.run), host = $('drawer');
-    if (it.total == null) it.total = v.total;
+    BW.fillMissingTotal(it, v.total);
     sel = repo;
     selKey = key ?? `${it.id}#${skill ?? ''}`;
     if (!byKey(selKey)) selKey = items.find((x) => x.repo === repo)?.key ?? null;

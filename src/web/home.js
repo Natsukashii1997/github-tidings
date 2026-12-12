@@ -12,6 +12,9 @@ import { INSTALL_AIS, PROJECT_TYPES } from '../profiles/index.js';
 import { decisionsOf } from './favorites.js';
 import { project } from './project-card.js';
 import { frame } from './frame.js';
+import './assets/value.js';
+
+const { present, missing } = globalThis.TidingsValue;
 
 const label = (w) => `近 ${WINDOWS[w].days} 天`;
 const md = (day) => `${Number(day.slice(5, 7))} 月 ${Number(day.slice(8, 10))} 日`;
@@ -75,7 +78,11 @@ function board(w, snapshot, status, history) {
 function marked(history, w, snapshot, notes) {
   const rows = rowsOf(snapshot.entries, snapshot);
   markRows(history, { w, day: snapshot.statDay, rows, raw: snapshot.entries, notes });
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    rank: row.rank == null ? missing('没有可用名次') : present(row.rank),
+    gain: row.gain == null ? missing('没有本期新增 Star 数据') : present(row.gain),
+  }));
 }
 
 export function homeData(dataDir, ctx) {
