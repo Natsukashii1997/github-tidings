@@ -57,7 +57,7 @@ export function project(dataDir, onBoards, { account, favorites }, find) {
   for (const b of onBoards) runs[b.snapshot.runId] ??= runFigures(dataDir, b.w, b.snapshot, b.entry);
   const profile = readProfile(dataDir, entry.projectId);
   const g = shownGenerated(profile);
-  const saved = favorites.savedIn(account.id, entry.projectId);
+  const saved = account ? favorites.savedIn(account.id, entry.projectId) : new Set();
   return {
     repo: entry.fullName,
     id: entry.projectId,

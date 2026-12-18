@@ -92,9 +92,9 @@ export function homeData(dataDir, ctx) {
   }
   for (const list of seen.values()) list.sort((a, b) => Date.parse(b.snapshot.generatedAt) - Date.parse(a.snapshot.generatedAt));
   return {
-    account: { name: ctx.account.name },
+    account: ctx.account ? { name: ctx.account.name } : null,
     ais: Object.entries(INSTALL_AIS).map(([id, ai]) => [id, ai.name]),
-    decisions: decisionsOf(ctx.favorites, ctx.account.id),
+    decisions: ctx.account ? decisionsOf(ctx.favorites, ctx.account.id) : {},
     types: PROJECT_TYPES,
     windows,
     projects: Object.fromEntries([...seen].map(([name, list]) => [name, project(dataDir, list, ctx, find)])),

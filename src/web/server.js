@@ -1,4 +1,4 @@
-// 本机网站：默认只监听 127.0.0.1，登录后才能看（#5）；所有者 2026-10-26 要分享给同一 Wi-Fi 的人看，可改监听地址、免登录共用一个账号（见 startServer）。页面只读快照和更新记录，访问时不调用任何外部接口。
+// 本机网站：默认只监听 127.0.0.1；2026-12-18 起（#127）看不用登录，改东西（收藏、投票、换卡、设置）和看自己的收藏、设置才要登录（#5）；所有者 2026-10-26 要分享给同一 Wi-Fi 的人看，可改监听地址、免登录共用一个账号（见 startServer）。页面只读快照和更新记录，访问时不调用任何外部接口。
 // 2026-11-03 起（#21）按白雾定稿重做：导航只有涨星榜（首页，近 1/7/30 天，见 home.js）／分类榜（/categories，#27，见 categories.js）／我的收藏。点首页上的项目从右侧滑出
 // 详情栏，项目页 /p/作者/仓库名 是同一份内容（#6）：能复制安装指令（#7）、收藏项目或单个 Skill，“我的收藏”列出自己的全部收藏（#8）。
 // 日报页、其他榜单页删除，旧地址 /daily、/new、/top、/trending、/boards 跳首页。
@@ -17,7 +17,8 @@ import { findOnBoards, onCategoryBoard, onCategoriesPage } from '../listed.js';
 import { openPicks, PicksError } from '../boards/index.js';
 import { settingsData, settingsPage, changeSettings, SettingsError } from './settings.js';
 
-// 登录（#5）：除登录页外，所有页面和接口都要先登录。会话令牌放在 HttpOnly Cookie 里。
+// 登录（#5）：会话令牌放在 HttpOnly Cookie 里。#127 起发现、涨星、项目页、安装指令和交接文字不登录也能看，
+// 我的收藏、设置两页和所有写接口要登录（未登录时页面跳登录页、接口回 401）。
 const COOKIE = 'gc_session';
 const cookieOf = (req) => req.headers.cookie?.split(/;\s*/).map((c) => c.split('=')).find(([k]) => k === COOKIE)?.[1];
 // 对外地址是 https 时（放到服务器上、经反向代理用域名打开，#46）Cookie 加 Secure，只走加密连接。
@@ -112,7 +113,7 @@ function handoffApi(dataDir, form) {
 // 样式、图标和脚本：白雾外壳（shell、背景鲨鱼 sharks.js，MIT，见 sharks-LICENSE.txt）、首页、项目页、我的收藏和分类榜（bw，收藏页另有 favorites，分类榜另有 categories），登录页沿用 #14 的那套（#116 起收成 login.css、login.js）。
 const ASSETS = { 'shell.css': 'text/css', 'bw.css': 'text/css', 'favorites.css': 'text/css', 'categories.css': 'text/css', 'categories.js': 'text/javascript', 'login.css': 'text/css', 'sharks.js': 'text/javascript', 'shell.js': 'text/javascript', 'bw.js': 'text/javascript', 'ho.js': 'text/javascript', 'home.js': 'text/javascript', 'project.js': 'text/javascript', 'favorites.js': 'text/javascript', 'login.js': 'text/javascript', 'settings.css': 'text/css', 'settings.js': 'text/javascript' };
 const assetFile = (name) => readFileSync(new URL(`./assets/${name}`, import.meta.url));
-// 登录页（#14）要用的样式和脚本：不登录也能取（只是样式、两个图标和表单脚本，不含任何数据）；其余页面脚本登录后才给。
+// 登录页（#14）要用的样式和脚本：不登录也能取（只是样式、两个图标和表单脚本，不含任何数据）。#127 起其余页面脚本也不用登录。
 const LOGIN_ASSETS = new Set(['login.css', 'login.js']);
 
 // 表单按字节限 10KB；超了就不再收，回复后断开连接。
@@ -177,13 +178,12 @@ export function startServer({ dataDir, port = 5310, host = '127.0.0.1', guest, l
       return send(303, { location: safeNext(form.get('next')), 'set-cookie': sessionCookie(token, SESSION_DAYS * 86400, secure) });
     }
 
+    // 没登录时 account 为 null：只能看公开的页面（#127）；要登录的地方调 toLogin。
     const account = guestAccount ?? accounts.session(cookieOf(req));
-    if (!account) {
-      if (url.pathname.startsWith('/api/')) return json(401, { error: '未登录' });
-      return send(303, { location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` });
-    }
+    const toLogin = () => (url.pathname.startsWith('/api/') ? json(401, { error: '未登录' }) : send(303, { location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` }));
     // 收藏：表单提交后回到 next；页面上的收藏按钮用接口，结果和拒绝原因都回 JSON。
     if ((url.pathname === '/favorites' || url.pathname === '/api/favorites') && req.method === 'POST') {
+      if (!account) return toLogin();
       const api = url.pathname === '/api/favorites';
       const refuse = ({ status, error }) => (api ? json(status, { error }) : text(status, error));
       if (!sameOrigin(req, lan, publicOrigin)) return refuse({ status: 403, error: '只接受本站提交的表单' });
@@ -196,6 +196,7 @@ export function startServer({ dataDir, port = 5310, host = '127.0.0.1', guest, l
     // 精选榜（#27）：投票、换卡、恢复、换卡候选、联网查仓库、改标签清单。只收 POST、只接受本站提交；谁能改由 boards/picks.js 判断，拒绝时回它给的状态码和原因。
     const pickOp = url.pathname.match(/^\/api\/picks\/([a-z]+)$/)?.[1];
     if (pickOp) {
+      if (!account) return toLogin();
       if (req.method !== 'POST') return json(405, { error: '只接受 POST' });
       if (!sameOrigin(req, lan, publicOrigin)) return json(403, { error: '只接受本站提交的表单' });
       const form = await readForm(req).catch(() => null);
@@ -209,6 +210,7 @@ export function startServer({ dataDir, port = 5310, host = '127.0.0.1', guest, l
     }
     // 设置页：改一项存一次。只有所有者能改、只接受本站提交；不合规整份不存，回原因。
     if (url.pathname === '/api/settings') {
+      if (!account) return toLogin();
       if (req.method !== 'POST') return json(405, { error: '只接受 POST' });
       if (!sameOrigin(req, lan, publicOrigin)) return json(403, { error: '只接受本站提交的表单' });
       if (account.role !== 'owner') return json(403, { error: '只有所有者能改设置' });
@@ -221,7 +223,7 @@ export function startServer({ dataDir, port = 5310, host = '127.0.0.1', guest, l
         throw e;
       }
     }
-    // 交接文字（#79）：只收 POST、只接受本站提交（"我的需求"不放进链接）。
+    // 交接文字（#79）：只收 POST、只接受本站提交（"我的需求"不放进链接）。只拼文字、不写库，不登录也能用（#127）。
     if (url.pathname === '/api/handoff') {
       if (req.method !== 'POST') return json(405, { error: '只接受 POST' });
       if (!sameOrigin(req, lan, publicOrigin)) return json(403, { error: '只接受本站提交的表单' });
@@ -232,7 +234,8 @@ export function startServer({ dataDir, port = 5310, host = '127.0.0.1', guest, l
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, {});
     if (asset && Object.hasOwn(ASSETS, asset)) return sendAsset();
-    const ctx = { account, favorites, guest: Boolean(guestAccount) };
+    // path：没登录时顶栏的「登录」带上它，登录后回到这一页。
+    const ctx = { account, favorites, guest: Boolean(guestAccount), path: url.pathname + url.search };
     // 首页是发现（原分类榜，2026-11-04 起）；以前首页上的涨星榜链接（带 ?w= 或 ?sel=）跳到 /stars，原分类榜地址跳首页。
     if (url.pathname === '/') {
       if (url.searchParams.has('w') || url.searchParams.has('sel')) return send(303, { location: `/stars${url.search}` });
@@ -255,6 +258,7 @@ export function startServer({ dataDir, port = 5310, host = '127.0.0.1', guest, l
     }
     // 删掉的日报页、其他榜单页：旧链接跳涨星，不出错。
     if (['/daily', '/new', '/top', '/trending', '/boards'].includes(url.pathname)) return send(303, { location: '/stars' });
+    if ((url.pathname === '/favorites' || url.pathname === '/settings') && !account) return toLogin();
     if (url.pathname === '/favorites') return html(200, favoritesPage(favoritesData(dataDir, ctx), ctx));
     if (url.pathname === '/settings') return html(200, settingsPage(settingsData(dataDir, ctx), ctx));
     const project = url.pathname.match(/^\/p\/([\w.-]+\/[\w.-]+)$/);

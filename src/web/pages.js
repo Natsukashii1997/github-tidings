@@ -12,13 +12,13 @@ import { rankHistory } from '../ranking/moves.js';
 import { decisionOf, decisionsOf } from './favorites.js';
 
 const labels = () => Object.fromEntries(Object.entries(WINDOWS).map(([id, { days }]) => [id, { label: `近 ${days} 天` }]));
-// 每页都带的：账号、安装目标、窗口名。
-export const base = (ctx) => ({ account: { name: ctx.account.name }, ais: Object.entries(INSTALL_AIS).map(([id, ai]) => [id, ai.name]), windows: labels(), decisions: ctx.favorites ? decisionsOf(ctx.favorites, ctx.account.id) : {} });
+// 每页都带的：账号（没登录为 null，#127）、安装目标、窗口名。
+export const base = (ctx) => ({ account: ctx.account ? { name: ctx.account.name } : null, ais: Object.entries(INSTALL_AIS).map(([id, ai]) => [id, ai.name]), windows: labels(), decisions: ctx.favorites && ctx.account ? decisionsOf(ctx.favorites, ctx.account.id) : {} });
 
 // 一个项目在紧凑行、网格卡上要的资料：简介、分类、Skill、收藏状态。数字由各页按快照另给；头像没有 owner id 时页面按用户名取。
 function brief(dataDir, { id, fullName }, ctx, find, profile = id ? readProfile(dataDir, id) : null) {
   const g = shownGenerated(profile);
-  const saved = id ? ctx.favorites.savedIn(ctx.account.id, id) : new Set();
+  const saved = id && ctx.account ? ctx.favorites.savedIn(ctx.account.id, id) : new Set();
   return {
     repo: profile?.fullName ?? fullName, id, ownerId: null, runs: {}, lang: null, created: null,
     what: g?.what ?? null, problem: g?.problem ?? null, ghDesc: g ? null : profile?.description ?? null, ...shortOf(g),

@@ -136,9 +136,10 @@ window.BW = (() => {
     const p = D.projects[btn.dataset.star], skill = btn.dataset.skill ?? '', key = keyOf(btn), on = !saved.has(key);
     if (btn.dataset.busy) return;
     btn.dataset.busy = '';
-    let ok = false;
-    try { ok = (await fetch('/api/favorites', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ project_id: p.id, skill, action: on ? 'add' : 'remove' }) })).ok; } catch { /* 网络错误按失败处理 */ }
+    let ok = false, status = 0;
+    try { ({ ok, status } = await fetch('/api/favorites', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ project_id: p.id, skill, action: on ? 'add' : 'remove' }) })); } catch { /* 网络错误按失败处理 */ }
     delete btn.dataset.busy;
+    if (status === 401) return window.gcToLogin();
     if (!ok) return toast(on ? '没能收藏，请稍后再试' : '没能取消收藏，请稍后再试');
     on ? saved.add(key) : saved.delete(key);
     syncStars();
