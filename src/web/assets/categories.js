@@ -97,6 +97,7 @@
   async function api(op, fields) {
     let r;
     try { r = await fetch(`/api/picks/${op}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields) }); } catch { toast('网络出错，请稍后再试'); return null; }
+    if (r.status === 401) { window.gcToLogin(); return null; }
     const body = await r.json().catch(() => ({}));
     if (!r.ok) { toast(body.error ?? '没能保存，请稍后再试'); return null; }
     return body;

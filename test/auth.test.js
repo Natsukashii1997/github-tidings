@@ -1,4 +1,5 @@
 // #5：登录与账号。接缝 2 的 HTTP 测试覆盖未登录被拒、登录成功、退出；另测账号库和开账号命令。
+// #127 起看不用登录（见 public-read.test.js），这里只测要登录的两页和接口。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -25,16 +26,16 @@ const raw = (url, line) => new Promise((resolve, reject) => {
   socket.write(`${line}\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`);
 });
 
-test('未登录访问任何页面都被引导去登录（记下原来要去的地方），访问接口直接拒绝', async () => {
+test('未登录打开我的收藏、设置被引导去登录（记下原来要去的地方），访问要登录的接口直接拒绝', async () => {
   const s = await site();
   try {
-    for (const path of ['', 'new', 'trending?since=weekly', 'top', '?w=d7', 'no-such-page']) {
+    for (const path of ['favorites', 'settings', 'settings?x=1']) {
       const r = await http(s.url + path);
       assert.equal(r.status, 303, path);
       assert.equal(r.headers.location, `/login?next=${encodeURIComponent('/' + path)}`);
-      assert.doesNotMatch(r.body, /涨星榜|<table/);
+      assert.doesNotMatch(r.body, /gc-data/);
     }
-    const api = await http(s.url + 'api/favorites');
+    const api = await http(s.url + 'api/favorites', form({ project_id: '1', skill: '', action: 'add' }));
     assert.equal(api.status, 401);
     assert.deepEqual(JSON.parse(api.body), { error: '未登录' });
     const login = await http(s.url + 'login');
@@ -42,7 +43,7 @@ test('未登录访问任何页面都被引导去登录（记下原来要去的�
     assert.match(login.body, /<input id="pass" name="password" type="password"/);
     assert.match(login.body, /不开放注册/);
     // 拿不出有效会话令牌也不行。
-    assert.equal((await http(s.url, { headers: { cookie: 'gc_session=forged' } })).status, 303);
+    assert.equal((await http(s.url + 'favorites', { headers: { cookie: 'gc_session=forged' } })).status, 303);
   } finally {
     s.close();
   }
@@ -87,7 +88,7 @@ test('退出：会话作废、Cookie 清掉，原来的 Cookie 再用也进不�
     assert.equal(out.status, 303);
     assert.equal(out.headers.location, '/login');
     assert.match(out.headers['set-cookie'][0], /^gc_session=; .*Max-Age=0$/);
-    assert.equal((await http(s.url, { headers: { cookie } })).status, 303);
+    assert.equal((await http(s.url + 'favorites', { headers: { cookie } })).status, 303);
   } finally {
     s.close();
   }

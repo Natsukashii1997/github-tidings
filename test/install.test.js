@@ -131,7 +131,7 @@ test('项目页：默认给 Claude Code、整个项目；能换成 Codex 或单�
   }
 });
 
-test('安装指令接口（首页阅读卡上的复制用）：登录后按项目、AI 和 Skill 给出指令文字，和项目页一样；参数不对回 404', async () => {
+test('安装指令接口（首页阅读卡上的复制用）：按项目、AI 和 Skill 给出指令文字，和项目页一样，不登录也能取（#127）；参数不对回 404', async () => {
   const site = await serve(dataDirWithProfile());
   try {
     const whole = await site.get('api/install?project=101&ai=claude-code');
@@ -143,7 +143,8 @@ test('安装指令接口（首页阅读卡上的复制用）：登录后按项�
       const r = await site.get(`api/install?${bad}`);
       assert.deepEqual([r.status, JSON.parse(r.body).error], [404, '没有这个项目或 Skill 的资料'], bad);
     }
-    assert.equal((await http(site.url + 'api/install?project=101&ai=codex')).status, 401);
+    const anon = await http(site.url + 'api/install?project=101&ai=codex');
+    assert.deepEqual([anon.status, anon.body], [200, make({ ai: 'codex', skillPath: '' })]);
   } finally {
     site.close();
   }

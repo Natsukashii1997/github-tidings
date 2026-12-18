@@ -14,6 +14,10 @@ const MARK_SVG = '<svg viewBox="0 0 24 24"><defs><clipPath id="tdc"><circle cx="
 export const MARK = MARK_SVG.replace('<svg ', '<svg class="logo" width="24" height="24" aria-hidden="true" ');
 export const WORDMARK = '<span class="wm">Github<span class="d">·</span>Tidings</span>';
 export const FAVICON = `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(MARK_SVG.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}">`;
+// 顶栏右上角：登录了是账号首字和「退出」；没登录（#127）是「登录」，登录后回到这一页。
+const me = (ctx) => (ctx.account
+  ? `<span class="me" title="${esc(ctx.account.name)}${ctx.guest ? ' · 免登录' : ''}">${esc([...ctx.account.name][0] ?? '?')}</span>${ctx.guest ? '' : '<form method="post" action="/logout"><button class="out" type="submit">退出</button></form>'}`
+  : `<a class="out" href="/login?next=${esc(encodeURIComponent(ctx.path ?? '/'))}">登录</a>`);
 export const frame = ({ title, active, ctx, css = [], js = [], data, body, bar = '' }) => `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -30,7 +34,7 @@ ${[...css, 'shell.css'].map((f) => `<link rel="stylesheet" href="/assets/${f}">`
   <header class="bar">
     <a class="brand" href="/">${MARK}${WORDMARK}</a>
     <nav class="nav" aria-label="主导航">${NAV.map(([h, t]) => `<a href="${h}"${t === active ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-    <div class="r">${bar}<span class="me" title="${esc(ctx.account.name)}${ctx.guest ? ' · 免登录' : ''}">${esc([...ctx.account.name][0] ?? '?')}</span>${ctx.guest ? '' : '<form method="post" action="/logout"><button class="out" type="submit">退出</button></form>'}</div>
+    <div class="r">${bar}${me(ctx)}</div>
   </header>
 ${body}
 </div>

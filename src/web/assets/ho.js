@@ -47,6 +47,7 @@ window.HO = (() => {
     const { id, skill } = split(key);
     let r;
     try { r = await post('/api/favorites', { project_id: id, skill, action: 'update', ...change }); } catch { /* 网络错误按失败处理 */ }
+    if (r?.status === 401) { window.gcToLogin(); return false; }
     const res = r && (await r.json().catch(() => null));
     if (!r?.ok || !res) { toast(res?.error ?? '没能保存，请稍后再试'); return false; }
     Object.assign(decs[key], res);

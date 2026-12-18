@@ -1,6 +1,6 @@
 # 放到服务器上（#46）
 
-网站在阿里云轻量服务器上跑，用 https://tidings.natsukashii.cn 打开，要登录。每日更新照旧在 Mac 上跑（大陆服务器连不上 GitHub、GH Archive、OpenAI），跑完把数据推到服务器；Mac 关机时网站照常打开，显示最后一次推上去的数据。
+网站在阿里云轻量服务器上跑，用 https://tidings.natsukashii.cn 打开，看不用登录，收藏、投票和设置要登录（#127）。每日更新照旧在 Mac 上跑（大陆服务器连不上 GitHub、GH Archive、OpenAI），跑完把数据推到服务器；Mac 关机时网站照常打开，显示最后一次推上去的数据。
 
 ## 谁写什么
 
