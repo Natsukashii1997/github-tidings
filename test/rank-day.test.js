@@ -16,6 +16,9 @@ const fresh = () => mkdtempSync(join(tmpdir(), 'gc-rank-'));
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const noSleep = async () => {};
 const fixture = (path) => JSON.parse(readFileSync(new URL(`./fixtures/upstream/${path}`, import.meta.url)));
+// 这次请求过的 GH Archive 小时文件（如 2026-10-22-7），和发给 ClickHouse 的请求。
+const archiveFiles = (upstream) => upstream.calls.flatMap((c) => c.url.match(/^https:\/\/data\.gharchive\.org\/(.+)\.json\.gz$/)?.[1] ?? []);
+const clickhouseCalls = (upstream) => upstream.calls.filter((c) => c.url.startsWith('https://play.clickhouse.com/'));
 
 // 只跑近 1 天；返回这个窗口的结果。
 async function d1({ upstream = recordedUpstream(), dataDir = fresh(), ...opts } = {}) {
@@ -188,30 +191,30 @@ const sumDays = (id, days) => {
   }, 0);
 };
 
-test('近 7、30 天按统计日累计官方新增；更早的日子从 ClickHouse 按天补候选', async () => {
+test('近 7、30 天按统计日累计官方新增；更早的日子和统计日当天一样按小时读 GH Archive', async () => {
   const dataDir = fresh();
-  const upstream = recordedUpstream({ clickhouseDayRows: [{ repo_name: 'star-history/star-history', stars: 1 }] });
+  const upstream = recordedUpstream();
   const r = await rankDay({ day, dataDir, fetch: upstream.fetch, token: 't', now, sleep: noSleep, lists: [] });
   const d7 = r.windows.d7.snapshot;
   const d30 = r.windows.d30.snapshot;
   assert.equal(d7.from, '2026-10-16');
   assert.equal(d30.from, '2026-09-23');
-  assert.deepEqual(d7.candidates.backfilledDays, ['2026-10-16', '2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21']);
-  assert.equal(d30.candidates.backfilledDays.length, 29);
   const week = ['2026-10-16', '2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22'];
   assert.equal(d7.entries.find((e) => e.projectId === 1903522).gain, sumDays('1903522', week));
   assert.equal(d7.entries.find((e) => e.projectId === 1903522).gain, 13027);
   // ponytail 只有最近 2 周的历史（新建项目），更早的日子按 0 算。
   const month = Array.from({ length: 30 }, (_, i) => new Date(Date.parse('2026-09-23T00:00:00Z') + i * 86400e3).toISOString().slice(0, 10));
   assert.equal(d30.entries.find((e) => e.projectId === 1266797999).gain, sumDays('1266797999', month));
-  // 同一次运行里每个候选只读一次官方星数历史，三个窗口共用；当天的 GH Archive 也只下载一遍。
+  // 同一次运行里每个候选只读一次官方星数历史，三个窗口共用。
   const historyCalls = upstream.calls.filter((c) => c.url.includes('/stargazers/history'));
   assert.equal(new Set(historyCalls.map((c) => c.url)).size, historyCalls.length);
-  assert.equal(upstream.calls.filter((c) => c.url.startsWith('https://data.gharchive.org/')).length, 24);
-  const byDay = upstream.calls.filter((c) => c.url.startsWith('https://play.clickhouse.com/') && !String(c.body).includes('LIMIT 5000'));
-  assert.equal(byDay.length, 29);
-  // 更早的日子也按太平洋日补：09-23 是 UTC 09-23 07:00 至 09-24 07:00。
-  assert.ok(byDay.some((c) => c.body.includes("created_at >= toDateTime('2026-09-23 07:00:00') AND created_at < toDateTime('2026-09-24 07:00:00')")));
+  // 30 个统计日各 24 个小时文件，每个只下载一遍（近 1、7 天读过的，近 30 天用存下的）；都读到了就不问 ClickHouse。
+  const files = archiveFiles(upstream);
+  assert.equal(files.length, 30 * 24);
+  assert.equal(new Set(files).size, files.length);
+  assert.equal(clickhouseCalls(upstream).length, 0);
+  // 更早的日子也按太平洋日读：最早的 09-23 是 UTC 09-23 07:00 至 09-24 07:00。
+  assert.ok(files.includes('2026-09-23-7') && !files.includes('2026-09-23-6'));
   const saved = JSON.parse(readFileSync(join(dataDir, 'events', '2026-09-23.json')));
   assert.deepEqual([saved.from, saved.to], ['2026-09-23T07:00:00.000Z', '2026-09-24T07:00:00.000Z']);
 });
@@ -350,11 +353,75 @@ test('取候选资料失败不影响出榜：候选照存，描述、topics、�
 
 test('近 1、7、30 天共用一次运行取到的资料：每个候选只查一次', async () => {
   const dataDir = fresh();
-  const upstream = recordedUpstream({ clickhouseDayRows: [{ repo_name: 'star-history/star-history', stars: 1 }] });
+  // 近 7、30 天比近 1 天多一个候选（只在更早的日子有事件记录），只为它再查一次。
+  seedEvents(dataDir, '2026-10-20', [{ id: null, name: 'star-history/star-history', events: 1 }]);
+  const upstream = recordedUpstream();
   const r = await rankDay({ day, dataDir, fetch: upstream.fetch, token: 't', now, sleep: noSleep, lists: [] });
   const queries = upstream.calls.filter((c) => c.url === 'https://api.github.com/graphql').map((c) => JSON.parse(c.body).query);
   const names = queries.flatMap((q) => [...q.matchAll(/repository\(owner: "([^"]+)", name: "([^"]+)"\)/g)].map((m) => `${m[1]}/${m[2]}`.toLowerCase()));
   assert.equal(new Set(names).size, names.length);
+  assert.ok(names.includes('star-history/star-history'));
+  assert.equal(queries.length, 2);
   assert.equal(queries.length, Object.values(r.windows).reduce((s, w) => s + w.snapshot.requests.graphql, 0));
   for (const w of ['d7', 'd30']) assert.equal(readCandidates(dataDir, w, day).items.length, r.windows[w].snapshot.candidates.verified);
+});
+
+// ---- #129：补更早的统计日（那天出榜失败，事件数据没存下）----
+
+// 出统计日 10-23 的近 7 天榜，窗口里只有 10-22 没存过事件数据（它的小时文件有录制素材），其余几天放空的。
+const nextDay = '2026-10-23';
+async function d7MissingDay({ upstream = recordedUpstream(), dataDir = fresh(), ...opts } = {}) {
+  for (const d of ['2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21', nextDay]) seedEvents(dataDir, d, []);
+  const r = await rankDay({ day: nextDay, dataDir, fetch: upstream.fetch, token: 't', now: () => new Date('2026-10-24T08:40:00Z'), sleep: noSleep, windows: ['d7'], lists: [], ...opts });
+  return r.windows.d7;
+}
+
+test('更早的统计日没存过、ClickHouse 也没有那天：读齐那天的 GH Archive 小时文件照样出榜，存下来以后直接用', async () => {
+  const dataDir = fresh();
+  const upstream = recordedUpstream();
+  const r = await d7MissingDay({ upstream, dataDir });
+  assert.equal(r.status, 'published', r.error);
+  assert.equal(r.snapshot.candidates.archive, 15); // 10-22 的事件数据里有 15 个项目，别的日子是空的
+  // 只读缺的那一天：太平洋夏令时的 10-22 是 UTC 10-22 07 时至 10-23 06 时，24 个文件各读一次。
+  const want = [...Array.from({ length: 17 }, (_, i) => `2026-10-22-${i + 7}`), ...Array.from({ length: 7 }, (_, i) => `2026-10-23-${i}`)];
+  assert.deepEqual(archiveFiles(upstream).sort(), want.sort());
+  const saved = JSON.parse(readFileSync(join(dataDir, 'events', `${day}.json`)));
+  assert.deepEqual({ ...saved, rows: saved.rows.length }, { day, from: '2026-10-22T07:00:00.000Z', to: '2026-10-23T07:00:00.000Z', source: 'gharchive', fallbackHours: [], rows: 15 });
+});
+
+test('更早的统计日缺一个小时、两边都没有：按更新失败处理，保留上一期和真实日期，不存半天的数据', async () => {
+  const dataDir = fresh();
+  for (const d of ['2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21']) seedEvents(dataDir, d, halfRecorded());
+  const earlier = await rankDay({ day: '2026-10-21', dataDir, fetch: recordedUpstream().fetch, token: 't', now, sleep: noSleep, windows: ['d7'], lists: [] });
+  assert.equal(earlier.windows.d7.status, 'published');
+  const before = readFileSync(join(dataDir, earlier.windows.d7.path));
+
+  // ClickHouse 按天查有零星几行（它落后时只收到那天的开头），不能当成整天：统计日 2026-12-13 就这样把 1 小时存成了一天。
+  const upstream = recordedUpstream({ notFound: [/\/2026-10-22-9\.json\.gz$/], clickhouseDayRows: [{ repo_name: 'star-history/star-history', stars: 1 }] });
+  const r = await d7MissingDay({ upstream, dataDir });
+  assert.equal(r.status, 'failed');
+  assert.match(r.error, /GH Archive 缺 UTC 2026-10-22T09:00Z 这一小时，ClickHouse 也没有这一小时的数据，按更新失败处理/);
+  assert.equal(existsSync(join(dataDir, 'events', `${day}.json`)), false);
+  assert.deepEqual(readFileSync(join(dataDir, earlier.windows.d7.path)), before);
+  assert.equal(readLatestSnapshot(dataDir, 'd7').statDay, '2026-10-21');
+  assert.deepEqual(readStatus(dataDir).boards.d7, { day: nextDay, at: '2026-10-24T08:40:00.000Z', status: 'failed', error: r.error });
+});
+
+test('更早的统计日缺一个小时、ClickHouse 有：只补这一小时，记进那天的 fallbackHours', async () => {
+  const dataDir = fresh();
+  const upstream = recordedUpstream({ missingArchiveHours: [5] });
+  const r = await d7MissingDay({ upstream, dataDir });
+  assert.equal(r.status, 'published', r.error);
+  assert.equal(r.snapshot.candidates.archive, 16); // 多出来的一个是 ClickHouse 补的 star-history/star-history
+  assert.equal(clickhouseCalls(upstream).length, 1);
+  assert.match(clickhouseCalls(upstream)[0].body, /created_at >= toDateTime\('2026-10-23 05:00:00'\) AND created_at < toDateTime\('2026-10-23 06:00:00'\)/);
+  const saved = JSON.parse(readFileSync(join(dataDir, 'events', `${day}.json`)));
+  assert.deepEqual([saved.source, saved.fallbackHours], ['gharchive', ['2026-10-23T05:00Z']]);
+});
+
+test('更早的统计日：设置页关掉 ClickHouse 也能从 GH Archive 补，不请求 ClickHouse', async () => {
+  const upstream = recordedUpstream();
+  const r = await d7MissingDay({ upstream, sources: { trending: true, clickhouse: false } });
+  assert.equal(r.status, 'published', r.error);
+  assert.equal(clickhouseCalls(upstream).length, 0);
 });

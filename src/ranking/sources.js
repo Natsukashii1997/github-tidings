@@ -1,9 +1,8 @@
-// 候选来源：GH Archive 小时文件（主）、ClickHouse 公开事件库（某小时缺失时补；更早的日子按天补）、官方热门日／周／月榜。
+// 候选来源：GH Archive 小时文件（主）、ClickHouse 公开事件库（某小时没读到时补这一小时）、官方热门日／周／月榜。
 // 事件计数只用来挑候选和每日自检，不上页面。
 import { Readable, pipeline } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { TRENDING_PAGES } from './lists.js';
-import { dayRange } from './stat-day.js';
 
 const ARCHIVE_TIMEOUT_MS = 180_000;
 
@@ -52,30 +51,20 @@ async function fetchRetry({ fetch, sleep = realSleep, url, init, label }) {
   }
 }
 
-// start、end 是 UTC 时刻（含起不含止），写成 ClickHouse 的 'YYYY-MM-DD HH:MM:SS'。
-async function clickhouseStars({ fetch, sleep, start, end, tail, label }) {
-  const sql = `SELECT repo_name, count() AS stars FROM github_events WHERE event_type = 'WatchEvent' AND created_at >= toDateTime('${start}') AND created_at < toDateTime('${end}') GROUP BY repo_name ${tail}FORMAT JSONEachRow`;
-  const res = await fetchRetry({ fetch, sleep, url: 'https://play.clickhouse.com/?user=play', init: { method: 'POST', body: sql }, label });
+// ClickHouse 的时刻写法 'YYYY-MM-DD HH:MM:SS'（UTC）。
+const chTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+
+// UTC 某日某小时的 Star 事件（GH Archive 的这个小时文件没读到时补）。只给项目名、没有 id。
+// 只按小时查，不按天查：它的数据也来自 GH Archive，会落后（平时约 15 分钟，2026-12-22 落后 6 天），按天查分不出是整天还是只有开头几小时（#129）。
+export async function clickhouseHour({ fetch, sleep, date, hour }) {
+  const from = Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00Z`);
+  const sql = `SELECT repo_name, count() AS stars FROM github_events WHERE event_type = 'WatchEvent' AND created_at >= toDateTime('${chTime(from)}') AND created_at < toDateTime('${chTime(from + 3600e3)}') GROUP BY repo_name ORDER BY stars DESC LIMIT 5000 FORMAT JSONEachRow`;
+  const res = await fetchRetry({ fetch, sleep, url: 'https://play.clickhouse.com/?user=play', init: { method: 'POST', body: sql }, label: `ClickHouse UTC ${date} ${hour} 时` });
   return (await res.text()).split('\n').filter(Boolean).map((l) => {
     const r = JSON.parse(l);
     return { id: null, name: r.repo_name, events: Number(r.stars) };
   });
 }
-
-const chTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
-
-// UTC 某日某小时（GH Archive 缺这个小时文件时补）。
-export function clickhouseHour({ fetch, sleep, date, hour }) {
-  const from = Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00Z`);
-  return clickhouseStars({ fetch, sleep, start: chTime(from), end: chTime(from + 3600e3), tail: 'ORDER BY stars DESC LIMIT 5000 ', label: `ClickHouse UTC ${date} ${hour} 时` });
-}
-
-// 整个统计日（太平洋时间，dayRange），近 7/30 天补更早的日子用。
-export function clickhouseDay({ fetch, sleep, day }) {
-  const { from, to } = dayRange(day);
-  return clickhouseStars({ fetch, sleep, start: chTime(from), end: chTime(to), tail: '', label: `ClickHouse 统计日 ${day} ` });
-}
-
 
 const count = (s) => (s ? Number(s.replace(/,/g, '')) : null);
 
