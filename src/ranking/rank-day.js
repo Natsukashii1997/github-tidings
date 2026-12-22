@@ -88,10 +88,11 @@ async function windowEvents({ fetch, sleep, dataDir, days, clickhouse }) {
 }
 
 // 2. 官方核数：每个候选读一次官方星数历史（6 周，近 1/7/30 天都从这一次里取），同一次运行里各窗口共用。
+// 查不到的（已删除、转私有，或被 GitHub 封禁）上不了榜，记成 unavailable；没读到的才算核数失败（#131）。
 function verifier({ gh, store }) {
   return oncePerProject((c) => gh.history(c).then(
     (res) => (res ? { weeks: JSON.parse(res.body), evidence: store.saveRaw('history', String(c.id ?? c.name.replace('/', '__')), res) } : { unavailable: true }),
-    (e) => ({ error: e.message }),
+    (e) => (e.blocked ? { unavailable: true } : { error: e.message }),
   ));
 }
 

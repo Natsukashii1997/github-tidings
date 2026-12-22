@@ -258,6 +258,8 @@ _Avoid_: 安装命令、一键安装
 | `missProbability` | 漏失概率，每日自检的结果 |
 | `recordRatio` | 记录比例：事件数据记到的 Star 占官方数字的比例 |
 | `completenessFloor` | 完整性下限 |
+| `unavailable` | 官方接口查不到的候选：仓库已删除、转私有，或被 GitHub 封禁；不影响 `incomplete` |
+| `failed` | 核数失败的候选：重试后仍没读到，或官方星数历史缺了要用的那一周；有一个就标 `incomplete` |
 | `incomplete` | 这一期标「可能不完整」 |
 
 ### AI 接入

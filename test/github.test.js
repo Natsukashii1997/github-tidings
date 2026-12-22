@@ -69,6 +69,19 @@ test('404 返回空，不重试；其他错误（如 401）不重试直接报错
   assert.equal(s.at.length, 2);
 });
 
+test('仓库被 GitHub 封禁（451，或正文写明封禁的 403）照旧报错、不重试，错误上标 blocked；别的 403 不标', async () => {
+  const s = scripted([
+    { status: 451, body: '{"message":"Repository access blocked","block":{"reason":"dmca"}}' },
+    { status: 403, body: '{"message":"Repository access blocked","block":{"reason":"tos"}}' },
+    { status: 403, body: '{"message":"Resource not accessible by personal access token"}' },
+  ]);
+  const gh = githubClient({ fetch: s.fetch, token: 't', sleep: s.sleep, now: s.now });
+  await assert.rejects(gh.history(repo), (e) => e.blocked === true && /返回 451：/.test(e.message));
+  await assert.rejects(gh.project(repo), (e) => e.blocked === true && /返回 403：/.test(e.message));
+  await assert.rejects(gh.history(repo), (e) => e.blocked === false && /返回 403：/.test(e.message));
+  assert.equal(s.at.length, 3);
+});
+
 test('请求挂住超过时限就算失败重试，不让运行卡死', async () => {
   let calls = 0;
   const fetch = (url, init) => {

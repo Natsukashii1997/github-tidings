@@ -287,6 +287,51 @@ test('大面积核数失败按更新失败处理，不发布', async () => {
   assert.equal(readLatestSnapshot(dataDir), null);
 });
 
+// ---- #131：候选被 GitHub 封禁 ----
+
+// 匹配的网址返回指定的状态码和正文，其余照录制回放。
+function answering(re, status, body) {
+  const upstream = recordedUpstream();
+  return { ...upstream, fetch: async (url, init) => (re.test(String(url)) ? new Response(JSON.stringify(body), { status }) : upstream.fetch(url, init)) };
+}
+// 官方接口对封禁仓库的返回（2026-12-23 实测的格式）：版权投诉是 451，违反服务条款是 403，正文的 message 一样。
+const BLOCKED = {
+  451: { message: 'Repository access blocked', block: { reason: 'dmca', created_at: '2026-12-01T18:46:46Z', html_url: 'https://github.com/github/dmca' } },
+  403: { message: 'Repository access blocked', block: { reason: 'tos', created_at: '2026-11-22T18:48:07Z', html_url: 'https://github.com/tos' } },
+};
+
+for (const [code, why] of [[451, '版权投诉'], [403, '违反服务条款']]) {
+  test(`候选被 GitHub 封禁（${why}，返回 ${code}）：和查不到的一样记进快照，不算核数失败，不标“可能不完整”`, async () => {
+    const dataDir = fresh();
+    seedEvents(dataDir, day, halfRecorded());
+    const { status, snapshot } = await d1({ dataDir, upstream: answering(/\/repositories\/1241364151\/stargazers/, code, BLOCKED[code]) });
+    assert.equal(status, 'published');
+    assert.equal(snapshot.check.passed, true);
+    assert.deepEqual(snapshot.candidates.unavailable, ['nicholasx417/WinNative-Components']);
+    assert.deepEqual(snapshot.candidates.failed, []);
+    assert.equal(snapshot.incomplete, false);
+    assert.ok(!snapshot.entries.some((e) => e.fullName === 'nicholasx417/WinNative-Components'));
+  });
+}
+
+test('被封禁的候选超过 5% 也照常发布，不当成大面积核数失败', async () => {
+  const { status, snapshot } = await d1({ upstream: answering(/\/repositories\/(1241364151|1200597263)\/stargazers/, 451, BLOCKED[451]) });
+  assert.equal(status, 'published');
+  assert.equal(snapshot.candidates.total, 23);
+  assert.equal(snapshot.candidates.unavailable.length, 2);
+});
+
+test('403 不是封禁（如没有权限）的，照旧算核数失败，标“可能不完整”', async () => {
+  const dataDir = fresh();
+  seedEvents(dataDir, day, halfRecorded());
+  const { status, snapshot } = await d1({ dataDir, upstream: answering(/\/repositories\/1241364151\/stargazers/, 403, { message: 'Resource not accessible by personal access token' }) });
+  assert.equal(status, 'published');
+  assert.deepEqual(snapshot.candidates.unavailable, []);
+  assert.equal(snapshot.candidates.failed.length, 1);
+  assert.match(snapshot.candidates.failed[0].reason, /返回 403：.*Resource not accessible/);
+  assert.equal(snapshot.incomplete, true);
+});
+
 test('更新失败时保留上一次快照；重跑更早的日子不盖掉这条失败记录', async () => {
   const dataDir = fresh();
   const earlier = await d1({ dataDir, day: '2026-10-08' });

@@ -25,12 +25,13 @@
   // 北京 18:00 = UTC 10:00 出前一个统计日的榜，给跑完留 1 小时：UTC 11:00 起应有 UTC 昨天那一期，即此刻应有的最新一期是 35 小时前所在的 UTC 日；
   // 比它早几天就是「已 N 天没有新数据」。冬令时、夏令时一样，不用按时区换算。
   // 小字行（所有者 2026-11-03 定）：只写这一期的日期和「数据已更新／数据未更新」，几天没更新、出了什么问题放在悬停说明里。
+  // 「数据未更新」只在没有新数据或更新失败时写（所有者 2026-12-23 定，#131）；最新一期可能不完整的照写「数据已更新」，下面的提示条写明原因。
   const title = '<span class="tt"><span class="ghost" aria-hidden="true">Rising</span><b>涨星</b></span>';
   function head() {
     const { W, items } = b;
     if (!W.day) return `<div><div class="kick"><span class="fresh ${W.top.tone === 'bad' ? 'bad' : 'warn'}" title="${esc(W.top.text)}"><i></i>数据未更新</span></div><h1>${title}</h1></div><div class="tick"></div>`;
     const late = Math.max(0, Math.floor((Date.now() - 35 * 3600e3 - Date.parse(W.day)) / 864e5));
-    const tone = W.top.tone === 'bad' ? 'bad' : late > 0 || W.top.tone === 'warn' ? 'warn' : '';
+    const tone = W.top.tone === 'bad' ? 'bad' : late > 0 ? 'warn' : '';
     const [top] = items;
     const hasPrev = items.some((it) => it.e.mv);
     const fresh = items.filter((it) => it.e.mv?.kind === 'new');
