@@ -1,5 +1,5 @@
 import { bucketOf, lastEndedDay, windowDays, dayHours, dayRange, WINDOWS } from './stat-day.js';
-import { archiveHour, clickhouseHour, clickhouseDay, trending } from './sources.js';
+import { archiveHour, clickhouseHour, trending } from './sources.js';
 import { githubClient, PER_PAGE } from './github.js';
 import { openStore, findSnapshot, recordStatus } from '../store.js';
 import { publishCandidates, readEvents, saveEvents } from './files.js';
@@ -47,46 +47,42 @@ function oncePerProject(fn) {
   };
 }
 
-// 1. 某个统计日的全站 Star 事件按项目合计。存过就直接用；统计日当天读这个太平洋日覆盖的 GH Archive 小时文件
-// （UTC D 08:00 至 D+1 08:00，夏令时 07:00 至 07:00，dayHours；缺的小时用 ClickHouse 补），
-// 更早的日子（近 7/30 天才用到）从 ClickHouse 按同样的起止补。设置页关掉 ClickHouse（clickhouse 为 false）时不补，缺数据就按更新失败处理。
+// 1. 某个统计日的全站 Star 事件按项目合计。存过就直接用；没存过就读这个太平洋日覆盖的 GH Archive 小时文件
+// （UTC D 08:00 至 D+1 08:00，夏令时 07:00 至 07:00，dayHours），没读到的小时用 ClickHouse 补这一小时，两边都没有就按更新失败处理、不存（缺失不补零）。
+// 统计日当天和更早的日子（近 7/30 天用到、当时没存下的）同一套做法（#129）。更早的日子以前只按天查 ClickHouse，有返回就当整天齐了，
+// 可它会落后几天：没有的那天一直补不上，只收到一部分的那天又被当成整天存下（2026-12-13 只存了 1 小时）。按小时读才知道齐不齐。
+// 设置页关掉 ClickHouse（clickhouse 为 false）时不补，缺小时就按更新失败处理。
 // 新存的事件数据记下起止（from、to）；#83 之前存的按 UTC 日切、没有起止，照旧使用：事件只用来找候选，上榜数字都来自官方核数。
 const OFF = 'ClickHouse 已在设置页关掉，补不上';
 const range = (day) => Object.fromEntries(Object.entries(dayRange(day)).map(([k, ms]) => [k, new Date(ms).toISOString()]));
-async function dayEvents({ fetch, sleep, dataDir, day, latest, clickhouse }) {
+async function dayEvents({ fetch, sleep, dataDir, day, clickhouse }) {
   const saved = readEvents(dataDir, day);
   if (saved) return saved;
-  let events;
-  if (latest) {
-    const fallbackHours = [];
-    const hours = await mapLimit(dayHours(day), 4, async ({ date, hour }) => {
-      const label = `${date}T${String(hour).padStart(2, '0')}:00Z`;
-      try {
-        return await archiveHour({ fetch, date, hour });
-      } catch {
-        if (!clickhouse) throw new Error(`GH Archive 缺 UTC ${label} 这一小时，${OFF}，按更新失败处理`);
-        fallbackHours.push(label);
-        const rows = await clickhouseHour({ fetch, sleep, date, hour });
-        if (!rows.length) throw new Error(`GH Archive 缺 UTC ${label} 这一小时，ClickHouse 也没有这一小时的数据，按更新失败处理`);
-        return rows;
-      }
-    });
-    events = { day, ...range(day), source: 'gharchive', fallbackHours: fallbackHours.sort(), rows: mergeById(hours.flat()) };
-  } else {
-    if (!clickhouse) throw new Error(`缺 ${day} 的事件数据，${OFF}，按更新失败处理`);
-    events = { day, ...range(day), source: 'clickhouse', fallbackHours: [], rows: await clickhouseDay({ fetch, sleep, day }) };
-    if (!events.rows.length) throw new Error(`ClickHouse 没有 ${day} 的事件数据，按更新失败处理`);
-  }
+  const fallbackHours = [];
+  const hours = await mapLimit(dayHours(day), 4, async ({ date, hour }) => {
+    const label = `${date}T${String(hour).padStart(2, '0')}:00Z`;
+    try {
+      return await archiveHour({ fetch, date, hour });
+    } catch {
+      if (!clickhouse) throw new Error(`GH Archive 缺 UTC ${label} 这一小时，${OFF}，按更新失败处理`);
+      fallbackHours.push(label);
+      const rows = await clickhouseHour({ fetch, sleep, date, hour });
+      if (!rows.length) throw new Error(`GH Archive 缺 UTC ${label} 这一小时，ClickHouse 也没有这一小时的数据，按更新失败处理`);
+      return rows;
+    }
+  });
+  const events = { day, ...range(day), source: 'gharchive', fallbackHours: fallbackHours.sort(), rows: mergeById(hours.flat()) };
   saveEvents(dataDir, day, events);
   return events;
 }
 
 async function windowEvents({ fetch, sleep, dataDir, days, clickhouse }) {
   const perDay = [];
-  for (const d of days) perDay.push(await dayEvents({ fetch, sleep, dataDir, day: d, latest: d === days.at(-1), clickhouse }));
+  for (const d of days) perDay.push(await dayEvents({ fetch, sleep, dataDir, day: d, clickhouse }));
   return {
     rows: mergeById(perDay.flatMap((e) => e.rows)).sort(byEvents),
     fallbackHours: perDay.at(-1).fallbackHours,
+    // #129 之前按天从 ClickHouse 补的日子（事件数据的 source 是 clickhouse），之后不再新增。
     backfilledDays: perDay.filter((e) => e.source === 'clickhouse').map((e) => e.day),
   };
 }
@@ -208,7 +204,7 @@ function candidatesFile({ window, day, runId, generatedAt, r, meta }) {
 // 跑一次出榜：某个已结束统计日的近 1、7、30 天涨星榜前 20（含末位并列），以及官方热门榜，各自单独发布。
 // 已发布的不重跑；某个榜单失败不影响其他榜单，失败原因记进 status.json，网站据此提示。
 // 官方热门榜只能取到运行当时的数据，所以只在出最近一个已结束的统计日时生成；补跑更早的日子不生成，免得把现在的数字记成旧日子的。
-// sources：设置页的数据源开关（../settings）。关掉官方热门：候选只来自事件数据，也不出官方热门榜；关掉 ClickHouse：不补缺的小时和更早的日子。
+// sources：设置页的数据源开关（../settings）。关掉官方热门：候选只来自事件数据，也不出官方热门榜；关掉 ClickHouse：GH Archive 没读到的小时不补。
 export async function rankDay({ day, dataDir, fetch = globalThis.fetch, token, now = () => new Date(), limit = 300, maxCandidates = MAX_CANDIDATES, windows = Object.keys(WINDOWS), lists = Object.keys(LISTS), sleep, sources = { trending: true, clickhouse: true } }) {
   if (day > lastEndedDay(now())) throw new Error(`统计日 ${day} 还没结束（GitHub 统计日按美国太平洋时间），最近一个已结束的是 ${lastEndedDay(now())}`);
   const results = { windows: {}, lists: {} };

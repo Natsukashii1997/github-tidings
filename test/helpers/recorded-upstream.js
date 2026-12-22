@@ -13,7 +13,7 @@ const idByName = new Map(
 // GraphQL 按名字查仓库的描述、topics、总 Star（#10）：回放 2026-10-23 真实录制的那次响应里的各仓库。
 const recordedMeta = new Map(Object.values(JSON.parse(read('graphql/meta.json')).data).filter(Boolean).map((r) => [r.nameWithOwner.toLowerCase(), r]));
 
-// clickhouseDayRows：按天查询 ClickHouse 时（补更早的日子）每天都返回这些行；不给就返回空。
+// clickhouseDayRows：按天查询 ClickHouse 时每天都返回这些行，不给就返回空。#129 起出榜不再按天查；留着是为了测出有人又按天查、把零星几行当成整天。
 // realTrendingPages：周榜、月榜回放各自录制的页面；默认回放日榜页面（项目都有录制的官方历史，涨星榜的测试用它）。
 export function recordedUpstream({ missingArchiveHours = [], brokenArchiveHours = [], failing = [], notFound = [], clickhouseDayRows = [], realTrendingPages = false } = {}) {
   const calls = [];
