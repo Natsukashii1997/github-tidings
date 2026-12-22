@@ -171,9 +171,12 @@ const ON_TIME = '2026-10-23T12:00:00Z';
 test('报头：数据是最新一期、但可能不完整时，写「数据已更新」；可能不完整写在悬停说明和提示条里', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gc-web-'));
   writeSnapshot(dir, 'd30', { incomplete: true, candidates: { total: 300, archive: 300, trending: 0, fallbackHours: [], backfilledDays: [], unavailable: [], failed: [{ name: 'a/b', reason: '503' }] } });
-  const { head, notes } = drawStars((await home(dir)).data, 'd30', ON_TIME);
+  const { data } = await home(dir);
+  const { head, notes } = drawStars(data, 'd30', ON_TIME);
   assert.deepEqual(freshOf(head), ['', '可能不完整 · 10 月 22 日数据', '数据已更新']);
   assert.match(notes, /<b>可能不完整<\/b>1 个候选的官方核数失败，名次可能有出入。/);
+  // 又过了两天没有新一期：这时才写「数据未更新」，两个原因都在悬停说明里。
+  assert.deepEqual(freshOf(drawStars(data, 'd30', '2026-10-25T12:00:00Z').head), ['warn', '已 2 天没有新数据。可能不完整 · 10 月 22 日数据', '数据未更新']);
 });
 
 test('报头：自检和核数都通过的最新一期写「数据已更新」；没有新数据、更新失败、还没有榜单写「数据未更新」', async () => {
@@ -187,7 +190,10 @@ test('报头：自检和核数都通过的最新一期写「数据已更新」�
   assert.deepEqual(freshOf(drawStars(data, 'd1', ON_TIME).head), ['warn', '还没有数据', '数据未更新']);
   // 比这一期新的那天更新失败。
   writeFileSync(join(dir, 'status.json'), JSON.stringify({ boards: { d7: { day: '2026-10-23', at: '2026-10-24T02:10:00.000Z', status: 'failed', error: '官方热门周榜返回 503' } } }));
-  assert.deepEqual(freshOf(drawStars((await home(dir)).data, 'd7', ON_TIME).head), ['bad', '更新失败 · 显示 10 月 22 日数据', '数据未更新']);
+  const failed = (await home(dir)).data;
+  assert.deepEqual(freshOf(drawStars(failed, 'd7', ON_TIME).head), ['bad', '更新失败 · 显示 10 月 22 日数据', '数据未更新']);
+  // 失败又晚了几天：仍按更新失败的颜色。
+  assert.deepEqual(freshOf(drawStars(failed, 'd7', '2026-10-25T12:00:00Z').head), ['bad', '已 2 天没有新数据。更新失败 · 显示 10 月 22 日数据', '数据未更新']);
 });
 
 test('30 天走势按统计日从官方星数历史取，跨周拼接；缺一周的那几天记为缺数据，项目还不存在的日子记 0', () => {
