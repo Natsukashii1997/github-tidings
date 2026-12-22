@@ -12,6 +12,8 @@ const path = (c) => (c.id ? `/repositories/${c.id}` : `/repos/${c.name}`);
 export const RESERVE = 1500;
 const RETRIES = 3;
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 仓库被 GitHub 封禁：版权投诉返回 451，违反服务条款返回 403，正文的 message 都是这一句（#131，2026-12-23 实测）。403 还有限流、没有权限等别的意思，所以要看正文。
+const isBlocked = (status, text) => status === 451 || (status === 403 && text.includes('Repository access blocked'));
 
 // stats 记实际发出的请求次数（含重试）。单个请求最多等 timeoutMs，连接挂住就算失败重试，不让每天的运行卡死。
 export function githubClient({ fetch, token, sleep = realSleep, now = Date.now, timeoutMs = 60_000 }) {
@@ -56,7 +58,7 @@ export function githubClient({ fetch, token, sleep = realSleep, now = Date.now, 
         await sleep(attempt * 2000);
         continue;
       }
-      throw new Error(`${url} 返回 ${res.status}：${text.slice(0, 200)}`);
+      throw Object.assign(new Error(`${url} 返回 ${res.status}：${text.slice(0, 200)}`), { blocked: isBlocked(res.status, text) });
     }
   }
   return {
