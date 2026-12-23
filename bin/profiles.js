@@ -1,7 +1,7 @@
 // 更新项目资料：npm run profiles -- [--data data]
 // 给网站上各榜单当前显示的项目读 README、仓库目录和 Skill，用本机已登录的 Codex CLI或 Claude（设置页「AI 接入」选，见 src/agent.js；选定的执行方用不了就报错退出，不换另一家） 生成简介和使用条件（不新增 API 费用）。
 // 项目没有新提交、资料没变的不重复生成；每天出完榜后由定时任务接着跑，手动重跑是安全的。token 取法和出榜一样。
-// 有项目生成失败或资料读不全时退出码为 1（网站对这些项目显示“简介生成中”或保留上一次的简介）；官方接口查不到的不算失败，只写出名字。
+// 有项目生成失败或资料读不全时退出码为 1（网站对这些项目显示上一次的简介，从没生成过的显示 GitHub 上的描述）；官方接口查不到的不算失败，只写出名字。
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { updateProfiles, aiGenerator } from '../src/profiles/index.js';
