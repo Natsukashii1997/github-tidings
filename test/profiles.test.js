@@ -318,6 +318,50 @@ test('资料读不全时保留上一次的资料和简介，下次再读', async
   assert.deepEqual((await projectPage(dataDir, 'p/acme/agent-kit')).p.skills.map((x) => x.name), ['notes', 'pdf']);
 });
 
+// ---- #133：上榜项目被 GitHub 封禁 ----
+
+// acme/agent-kit 的官方接口全部返回指定的状态码和正文，其余照假 GitHub；calls 记下问过它几次。
+function answering(list, status, body) {
+  const upstream = fakeGitHub(list);
+  const calls = [];
+  const fetch = async (url) => {
+    if (!/^https:\/\/api\.github\.com\/repositories\/101(\/|$)/.test(String(url))) return upstream.fetch(url);
+    calls.push(String(url));
+    return new Response(JSON.stringify(body), { status });
+  };
+  return { fetch, calls };
+}
+// 官方接口对封禁仓库的返回（2026-12-23 实测的格式，每个地址都一样）：版权投诉是 451，违反服务条款是 403。
+const BLOCKED = {
+  451: { message: 'Repository access blocked', block: { reason: 'dmca', created_at: '2026-12-01T18:46:46Z', html_url: 'https://github.com/github/dmca' } },
+  403: { message: 'Repository access blocked', block: { reason: 'tos', created_at: '2026-11-22T18:48:07Z', html_url: 'https://github.com/tos' } },
+};
+
+for (const [code, why] of [[451, '版权投诉'], [403, '违反服务条款']]) {
+  test(`上榜项目被 GitHub 封禁（${why}，返回 ${code}）：算查不到，不算失败、不重试，已有的资料原样留着；别的项目照常补`, async () => {
+    const dataDir = dataDirWithBoard();
+    await run(dataDir);
+    const file = join(dataDir, 'profiles', '101.json');
+    const before = readFileSync(file, 'utf8');
+    const list = repos();
+    list[1].info.description = 'Tiny, now described';
+    const upstream = answering(list, code, BLOCKED[code]);
+    const r = await run(dataDir, { upstream, at: later });
+    assert.deepEqual(r.results, [{ name: 'acme/agent-kit', status: 'missing' }, { name: 'acme/tiny', status: 'generated' }]);
+    assert.equal(r.rounds, 0);
+    assert.deepEqual(upstream.calls, ['https://api.github.com/repositories/101']);
+    assert.equal(readFileSync(file, 'utf8'), before);
+  });
+}
+
+test('项目信息返回 403 但不是封禁（如没有权限）的，照旧算失败，当轮重试 3 轮', async () => {
+  const dataDir = dataDirWithBoard();
+  const r = await run(dataDir, { upstream: answering(repos(), 403, { message: 'Resource not accessible by personal access token' }) });
+  assert.deepEqual(r.results.map((x) => x.status), ['error', 'generated']);
+  assert.match(r.results[0].error, /返回 403：.*Resource not accessible/);
+  assert.equal(r.rounds, 3);
+});
+
 test('项目页只给有资料或正在榜单上的项目（榜单上的项目名链到项目页，见首页测试）', async () => {
   const dataDir = dataDirWithBoard();
   // 还没生成资料的上榜项目：只有原项目链接和“简介生成中”。
