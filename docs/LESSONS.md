@@ -94,6 +94,6 @@
   - 用 GitHub 接口判断仓库还在不在，要认三种：404、451、正文写明封禁的 403。403 还有限流和没有权限，不能只看状态码。
   - 页面上的结论（更没更新、全不全、成没成功）各看各的条件，不从颜色倒推。
   - 同一个警告连着几期都在，先去看原因，不当成正常。
-- 证据：#131；`test/rank-day.test.js`「候选被 GitHub 封禁」等 4 条、`test/home.test.js`「报头：…」2 条；本机 `data/evidence/131-blocked-repos/2026-12-23/`。
-- 升级：〔机检〕部分升级（2026-12-23，#131）：核数和报头都有回归测试，随 `npm test` 跑。不覆盖：补资料遇到封禁的仓库仍算「资料读不全」，这一步记成失败。
+- 证据：#131、#133；`test/rank-day.test.js`「候选被 GitHub 封禁」等 4 条、`test/home.test.js`「报头：…」2 条、`test/profiles.test.js`「上榜项目被 GitHub 封禁」等 3 条；本机 `data/evidence/131-blocked-repos/2026-12-23/`、`data/evidence/133-profiles-blocked/2026-12-23/`。
+- 升级：〔机检〕部分升级（2026-12-23，#131、#133）：核数、报头、补资料都有回归测试，随 `npm test` 跑。不覆盖：换卡时联网查单个仓库（`src/web/repo-lookup.js`），封禁的 403 会提示成额度用完。
 - 触发：`Repository access blocked`、`status === 404`
