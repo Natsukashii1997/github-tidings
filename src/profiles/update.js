@@ -184,7 +184,11 @@ async function latestRelease(gh, info) {
 }
 
 async function updateOne({ c, dataDir, gh, fetch, store, generator, now }) {
-  const res = await gh.project(c);
+  // 查不到（已删除、转私有，或被 GitHub 封禁）的重试也读不到：不算失败，已有的资料留着（#133）。
+  const res = await gh.project(c).catch((e) => {
+    if (e.blocked) return null;
+    throw e;
+  });
   if (!res) return { name: c.name, status: 'missing' };
   const info = JSON.parse(res.body);
   const old = readProfile(dataDir, info.id);
